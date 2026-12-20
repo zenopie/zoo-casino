@@ -11,8 +11,15 @@ struct PatronageScreen: View {
     @State private var simulatedCaretakerPercent: Double = 5.0
 
     private var weeklyEmissionErth: Double { 604_800.0 } // 1 ERTH/sec * 7 days
-    private var projectedWeeklyInflow: Double {
+    private var projectedWeeklyInflowErth: Double {
         weeklyEmissionErth * (simulatedCaretakerPercent / 100.0)
+    }
+
+    private var projectedWeeklyInflowAnml: Double? {
+        guard let spot = store.liveOneAnmlUerth, spot > 0 else { return nil }
+        let erthPerAnml = Double(spot) / ZooFormat.micro
+        guard erthPerAnml > 0 else { return nil }
+        return projectedWeeklyInflowErth / erthPerAnml
     }
 
     var body: some View {
@@ -70,9 +77,9 @@ struct PatronageScreen: View {
                         SalonDivider()
 
                         HStack {
-                            statCol("THIS ROUND", "\(ZooFormat.erthWhole(store.currentRound.caretakerInflowValue)) ERTH")
+                            statCol("THIS ROUND", "\(ZooFormat.anml(store.currentRound.caretakerInflowValue)) ANML")
                             Spacer()
-                            statCol("LIFETIME", "\(ZooFormat.erthWhole(store.ledgerStats.totalCaretakerValue)) ERTH")
+                            statCol("LIFETIME", "\(ZooFormat.anml(store.ledgerStats.totalCaretakerValue)) ANML")
                         }
                     }
                     .padding(20)
@@ -100,9 +107,15 @@ struct PatronageScreen: View {
                                 .font(SalonTheme.smallCaps(9, weight: .semibold))
                                 .tracking(1.4)
                                 .foregroundStyle(SalonTheme.ash)
-                            Text("+\(Int(projectedWeeklyInflow).formatted()) ERTH")
-                                .font(SalonTheme.displaySerif(22, weight: .semibold))
-                                .foregroundStyle(SalonTheme.ivory)
+                            if let anml = projectedWeeklyInflowAnml {
+                                Text(String(format: "+%.1f ANML", anml))
+                                    .font(SalonTheme.displaySerif(22, weight: .semibold))
+                                    .foregroundStyle(SalonTheme.ivory)
+                            } else {
+                                Text("+\(Int(projectedWeeklyInflowErth).formatted()) ERTH")
+                                    .font(SalonTheme.displaySerif(22, weight: .semibold))
+                                    .foregroundStyle(SalonTheme.ivory)
+                            }
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 3) {
@@ -110,9 +123,15 @@ struct PatronageScreen: View {
                                 .font(SalonTheme.smallCaps(9, weight: .semibold))
                                 .tracking(1.4)
                                 .foregroundStyle(SalonTheme.ash)
-                            Text("+\(Int(projectedWeeklyInflow * 0.8).formatted()) ERTH")
-                                .font(SalonTheme.tabular(15, weight: .semibold))
-                                .foregroundStyle(SalonTheme.goldLight)
+                            if let anml = projectedWeeklyInflowAnml {
+                                Text(String(format: "+%.1f ANML", anml * 0.8))
+                                    .font(SalonTheme.tabular(15, weight: .semibold))
+                                    .foregroundStyle(SalonTheme.goldLight)
+                            } else {
+                                Text("+\(Int(projectedWeeklyInflowErth * 0.8).formatted()) ERTH")
+                                    .font(SalonTheme.tabular(15, weight: .semibold))
+                                    .foregroundStyle(SalonTheme.goldLight)
+                            }
                         }
                     }
                 }

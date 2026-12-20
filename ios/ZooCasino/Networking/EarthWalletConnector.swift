@@ -34,10 +34,16 @@ final class EarthWalletConnector {
         contract: String,
         roundID: UInt64,
         handle: String,
-        tier: EscalatorTier
+        tier: EscalatorTier,
+        quantity: Int = 1,
+        totalAmountUanml: UInt64? = nil,
+        totalBurnUanml: UInt64? = nil
     ) -> URL? {
         let nonce = UUID().uuidString.prefix(12).lowercased()
         pendingStateNonce = nonce
+        let qty = max(1, quantity)
+        let amount = totalAmountUanml ?? tier.priceUanml
+        let burn = totalBurnUanml ?? tier.burnUanml
         return buildURL(action: "enter_lottery", params: [
             "app": Self.appName,
             "callback": Self.callbackURL,
@@ -46,9 +52,10 @@ final class EarthWalletConnector {
             "round_id": String(roundID),
             "handle": handle,
             "ticket_index": String(tier.ticketIndex),
+            "quantity": String(qty),
             "anml_multiple_bps": String(tier.anmlMultipleBps),
-            "amount_uerth": String(tier.priceUerth),
-            "burn_uerth": String(tier.burnUerth),
+            "amount_uanml": String(amount),
+            "burn_uanml": String(burn),
         ])
     }
 

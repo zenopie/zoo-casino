@@ -79,12 +79,12 @@ struct GamesScreen: View {
                             }
 
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(ZooFormat.erthWhole(round.grandJackpotValue))
+                                Text(ZooFormat.anml(round.grandJackpotValue))
                                     .font(SalonTheme.displaySerif(34, weight: .medium))
                                     .foregroundStyle(SalonTheme.goldMetallic)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
-                                Text("ERTH")
+                                Text("ANML")
                                     .font(SalonTheme.displaySerif(15, weight: .regular))
                                     .foregroundStyle(SalonTheme.gold.opacity(0.85))
                             }

@@ -195,7 +195,7 @@ struct LedgerScreen: View {
                     SalonDivider()
 
                     HStack {
-                        statPair("PRIZES PAID", "\(ZooFormat.erthWhole(store.ledgerStats.totalPrizesValue)) ERTH")
+                        statPair("PRIZES PAID", "\(ZooFormat.anml(store.ledgerStats.totalPrizesValue)) ANML")
                         Spacer()
                         statPair("TICKETS", "\(store.ledgerStats.total_tickets_sold)")
                     }
@@ -309,15 +309,15 @@ struct LedgerScreen: View {
             }
 
             HStack(spacing: 12) {
-                legendDot(SalonTheme.oxbloodBright, "Burn")
-                legendDot(SalonTheme.gold, "Jackpot (65% net)")
-                legendDot(SalonTheme.emeraldAccent, "Weekly (35% net)")
+                legendDot(SalonTheme.oxbloodBright, "Burn (ERTH)")
+                legendDot(SalonTheme.gold, "Jackpot (65%)")
+                legendDot(SalonTheme.emeraldAccent, "Minis (35%)")
             }
             .padding(.top, 2)
 
             SalonDivider()
 
-            mathRow("Weekly Payout", "60% Main · 40% split (up to 5 Mini)")
+            mathRow("Mini Prizes", "60% Main · 40% split (up to 5)")
             mathRow("Round \(round.round_id) Tickets", "\(round.total_tickets) across \(round.unique_humans) humans")
         }
         .padding(18)

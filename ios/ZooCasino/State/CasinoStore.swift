@@ -28,6 +28,8 @@ final class CasinoStore {
 
     /// Selected ticket tier being previewed on The Escalator (1-indexed).
     var previewTierIndex: Int = 1
+    /// Number of sequential tickets selected to buy in a single transaction (1..max).
+    var ticketQuantity: Int = 1
     var nowUnix: UInt64 = UInt64(Date().timeIntervalSince1970)
     var isRefreshing: Bool = false
     var isPreviewMode: Bool = false
@@ -41,9 +43,10 @@ final class CasinoStore {
         let id = UUID()
         let roundID: UInt64
         let ticketIndex: Int
+        let ticketCount: Int
         let anmlMultipleBps: UInt64
-        let paidUerth: UInt64
-        let burnedUerth: UInt64
+        let paidUanml: UInt64
+        let burnedUanml: UInt64
         let txHash: String
         let isSimulated: Bool
 
@@ -70,22 +73,38 @@ final class CasinoStore {
     var ownedCount: Int { myTickets.count }
     var nextTicketIndex: Int { min(12, ownedCount + 1) }
 
-    var basePriceUerth: UInt64 {
-        currentRound.basePriceValue
+    var basePriceUanml: UInt64 {
+        let raw = currentRound.basePriceValue
+        return raw > 0 ? raw : 1_000_000
+    }
+
+    var caretakerHourlyAnml: Double {
+        guard caretakerHourlyErth > 0, let spot = liveOneAnmlUerth, spot > 0 else { return 0 }
+        let erthPerAnml = Double(spot) / ZooFormat.micro
+        guard erthPerAnml > 0 else { return 0 }
+        return caretakerHourlyErth / erthPerAnml
+    }
+
+    var maxSelectableQuantity: Int {
+        max(1, min(6, 12 - ownedCount))
+    }
+
+    var clampedTicketQuantity: Int {
+        min(max(1, ticketQuantity), maxSelectableQuantity)
     }
 
     var escalatorTiers: [EscalatorTier] {
-        let count = max(6, min(12, nextTicketIndex + 4))
+        let count = max(6, min(12, nextTicketIndex + 5))
         return (1 ... count).map { idx in
-            let (multBps, price) = ZooFormat.steppedTier(basePriceUerth: basePriceUerth, ticketIndex: idx)
+            let (multBps, price) = ZooFormat.steppedTier(basePriceUanml: basePriceUanml, ticketIndex: idx)
             let burnBps = idx == 1 ? 1_000 : 1_500
             let burn = (price * UInt64(burnBps)) / 10_000
             return EscalatorTier(
                 ticketIndex: idx,
                 anmlMultipleBps: multBps,
-                priceUerth: price,
+                priceUanml: price,
                 burnBps: burnBps,
-                burnUerth: burn,
+                burnUanml: burn,
                 owned: idx <= ownedCount,
                 isNextToBuy: idx == nextTicketIndex
             )
@@ -94,6 +113,33 @@ final class CasinoStore {
 
     var nextTierToBuy: EscalatorTier {
         escalatorTiers.first(where: { $0.isNextToBuy }) ?? escalatorTiers[0]
+    }
+
+    var selectedBuyTiers: [EscalatorTier] {
+        let start = nextTicketIndex
+        let end = min(12, start + clampedTicketQuantity - 1)
+        return (start ... end).map { idx in
+            let (multBps, price) = ZooFormat.steppedTier(basePriceUanml: basePriceUanml, ticketIndex: idx)
+            let burnBps = idx == 1 ? 1_000 : 1_500
+            let burn = (price * UInt64(burnBps)) / 10_000
+            return EscalatorTier(
+                ticketIndex: idx,
+                anmlMultipleBps: multBps,
+                priceUanml: price,
+                burnBps: burnBps,
+                burnUanml: burn,
+                owned: false,
+                isNextToBuy: idx == start
+            )
+        }
+    }
+
+    var selectedBuyTotalUanml: UInt64 {
+        selectedBuyTiers.reduce(0) { $0 &+ $1.priceUanml }
+    }
+
+    var selectedBuyBurnUanml: UInt64 {
+        selectedBuyTiers.reduce(0) { $0 &+ $1.burnUanml }
     }
 
     var previewedTier: EscalatorTier {
@@ -113,10 +159,8 @@ final class CasinoStore {
             liveOneAnmlUerth = spot
             if isPreviewMode {
                 currentRound = Self.makePreviewRound(
-                    basePriceUerth: spot,
                     existingTickets: myTickets,
-                    extraBurn: myTickets.reduce(0) { $0 + $1.burnedValue },
-                    extraTickets: UInt64(myTickets.count)
+                    oneAnmlUerth: spot
                 )
             }
         }
@@ -192,7 +236,10 @@ final class CasinoStore {
         } catch {
             if config.usePreviewFallback {
                 isPreviewMode = true
-                currentRound = Self.makePreviewRound(basePriceUerth: liveOneAnmlUerth ?? 86_651_354_645)
+                currentRound = Self.makePreviewRound(
+                    existingTickets: myTickets,
+                    oneAnmlUerth: liveOneAnmlUerth ?? 86_651_354_645
+                )
                 recentDraws = Self.makePreviewPastDraws()
                 ledgerStats = Self.makePreviewLedger()
                 bannerMessage = "Node unreachable — preview mode."
@@ -244,7 +291,11 @@ final class CasinoStore {
             showConnectSheet = true
             return
         }
-        let tier = nextTierToBuy
+        let tiers = selectedBuyTiers
+        guard let firstTier = tiers.first else { return }
+        let qty = tiers.count
+        let totalPaidUanml = selectedBuyTotalUanml
+        let totalBurnUanml = selectedBuyBurnUanml
 
         if !isPreviewMode, config.isLiveContractConfigured, !wallet.isSandboxDemo {
             guard !wallet.handle.isEmpty else {
@@ -255,41 +306,49 @@ final class CasinoStore {
                 contract: config.contractAddress,
                 roundID: currentRound.round_id,
                 handle: wallet.handle,
-                tier: tier
+                tier: firstTier,
+                quantity: qty,
+                totalAmountUanml: totalPaidUanml,
+                totalBurnUanml: totalBurnUanml
             )
             connector.open(url)
             return
         }
 
-        // Sandbox Preview Mode: simulate ticket acquisition locally so every
-        // doubling step, ERTH burn counter, and embossed ticket reveal works on Simulator.
-        let newID = currentRound.total_tickets
-        let record = TicketRecord(
-            ticket_id: newID,
-            ticket_index: UInt32(tier.ticketIndex),
-            anml_multiple_bps: tier.anmlMultipleBps,
-            paid_uerth: String(tier.priceUerth),
-            burned_uerth: String(tier.burnUerth),
-            entered_at: nowUnix
-        )
-        myTickets.append(record)
+        // Sandbox Preview Mode: simulate multi-ticket ANML purchase locally.
+        let wasFirstTicket = myTickets.isEmpty
+        var nextID = currentRound.total_tickets
+        for tier in tiers {
+            let record = TicketRecord(
+                ticket_id: nextID,
+                ticket_index: UInt32(tier.ticketIndex),
+                anml_multiple_bps: tier.anmlMultipleBps,
+                paid_uanml: String(tier.priceUanml),
+                burned_anml_uanml: String(tier.burnUanml),
+                entered_at: nowUnix
+            )
+            myTickets.append(record)
+            nextID += 1
+        }
 
-        let net = tier.priceUerth - tier.burnUerth
-        let toJP = (net * 6_500) / 10_000
-        let toGuar = net - toJP
+        let netUanml = totalPaidUanml > totalBurnUanml ? totalPaidUanml - totalBurnUanml : 0
+        let toJP = (netUanml * 6_500) / 10_000
+        let toMini = netUanml - toJP
+        let spotUerth = Double(liveOneAnmlUerth ?? 86_651_354_645)
+        let burnedErthUerth = UInt64((Double(totalBurnUanml) / ZooFormat.micro) * spotUerth)
 
         currentRound = RoundSnapshot(
             round_id: currentRound.round_id,
             started_at: currentRound.started_at,
             ends_at: currentRound.ends_at,
             target_drand_round: currentRound.target_drand_round,
-            base_price_uerth: currentRound.base_price_uerth,
-            grand_jackpot_uerth: String(currentRound.grandJackpotValue + toJP),
-            guaranteed_pool_uerth: String(currentRound.guaranteedPoolValue + toGuar),
-            round_burned_uerth: String(currentRound.roundBurnedValue + tier.burnUerth),
-            caretaker_inflow_uerth: currentRound.caretaker_inflow_uerth,
-            total_tickets: currentRound.total_tickets + 1,
-            unique_humans: currentRound.unique_humans + (myTickets.count == 1 ? 1 : 0),
+            base_price_uanml: currentRound.base_price_uanml,
+            grand_jackpot_uanml: String(currentRound.grandJackpotValue + toJP),
+            guaranteed_pool_uanml: String(currentRound.guaranteedPoolValue + toMini),
+            round_burned_uerth: String(currentRound.roundBurnedValue + burnedErthUerth),
+            caretaker_inflow_uanml: currentRound.caretaker_inflow_uanml,
+            total_tickets: currentRound.total_tickets + UInt64(qty),
+            unique_humans: currentRound.unique_humans + (wasFirstTicket ? 1 : 0),
             settled: false,
             jackpot_won: false,
             randomness_hex: nil,
@@ -297,29 +356,31 @@ final class CasinoStore {
         )
         ledgerStats = LedgerStatsPayload(
             current_round_id: ledgerStats.current_round_id,
-            total_erth_burned_uerth: String(ledgerStats.totalBurnedValue + tier.burnUerth),
-            total_prizes_paid_uerth: ledgerStats.total_prizes_paid_uerth,
-            total_caretaker_received_uerth: ledgerStats.total_caretaker_received_uerth,
-            total_tickets_sold: ledgerStats.total_tickets_sold + 1,
-            current_grand_jackpot_uerth: currentRound.grand_jackpot_uerth,
+            total_erth_burned_uerth: String(ledgerStats.totalBurnedValue + burnedErthUerth),
+            total_prizes_paid_uanml: ledgerStats.total_prizes_paid_uanml,
+            total_caretaker_received_uanml: ledgerStats.total_caretaker_received_uanml,
+            total_tickets_sold: ledgerStats.total_tickets_sold + UInt64(qty),
+            current_grand_jackpot_uanml: currentRound.grand_jackpot_uanml,
             caretaker_option_id: ledgerStats.caretaker_option_id,
             caretaker_pending_uerth: ledgerStats.caretaker_pending_uerth
         )
 
         var updatedWallet = wallet
-        if updatedWallet.publicErthUerth >= tier.priceUerth {
-            updatedWallet.publicErthUerth -= tier.priceUerth
+        if updatedWallet.shieldedAnmlUanml >= totalPaidUanml {
+            updatedWallet.shieldedAnmlUanml -= totalPaidUanml
         }
         self.wallet = updatedWallet
         updatedWallet.save()
 
+        ticketQuantity = 1
         previewTierIndex = nextTicketIndex
         acquiredReveal = AcquiredTicketEvent(
             roundID: currentRound.round_id,
-            ticketIndex: tier.ticketIndex,
-            anmlMultipleBps: tier.anmlMultipleBps,
-            paidUerth: tier.priceUerth,
-            burnedUerth: tier.burnUerth,
+            ticketIndex: firstTier.ticketIndex,
+            ticketCount: qty,
+            anmlMultipleBps: firstTier.anmlMultipleBps,
+            paidUanml: totalPaidUanml,
+            burnedUanml: totalBurnUanml,
             txHash: "PREVIEW-\(UUID().uuidString.prefix(8).uppercased())",
             isSimulated: true
         )
@@ -467,7 +528,7 @@ final class CasinoStore {
             randomness_hex: nil
         )
         let laneName = updatedLanes.first(where: { $0.lane == lane })?.name ?? "Lane \(lane)"
-        bannerMessage = "Placed Bet #\(betIdx) (\(ZooFormat.erth(price)) ANML) on \(laneName)."
+        bannerMessage = "Placed Bet #\(betIdx) (\(ZooFormat.anml(price)) ANML) on \(laneName)."
     }
 
     func settleDerbyRace() async {
@@ -573,12 +634,14 @@ final class CasinoStore {
             acquiredReveal = AcquiredTicketEvent(
                 roundID: roundID,
                 ticketIndex: ticketIndex,
+                ticketCount: clampedTicketQuantity,
                 anmlMultipleBps: tier.anmlMultipleBps,
-                paidUerth: tier.priceUerth,
-                burnedUerth: tier.burnUerth,
+                paidUanml: selectedBuyTotalUanml,
+                burnedUanml: selectedBuyBurnUanml,
                 txHash: txHash,
                 isSimulated: false
             )
+            ticketQuantity = 1
             Task { await refresh() }
 
         case let .contractExecuted(action, txHash):
@@ -609,11 +672,11 @@ final class CasinoStore {
             started_at: now,
             ends_at: now,
             target_drand_round: 0,
-            base_price_uerth: "0",
-            grand_jackpot_uerth: "0",
-            guaranteed_pool_uerth: "0",
+            base_price_uanml: "1000000",
+            grand_jackpot_uanml: "0",
+            guaranteed_pool_uanml: "0",
             round_burned_uerth: "0",
-            caretaker_inflow_uerth: "0",
+            caretaker_inflow_uanml: "0",
             total_tickets: 0,
             unique_humans: 0,
             settled: false,
@@ -627,39 +690,39 @@ final class CasinoStore {
         LedgerStatsPayload(
             current_round_id: 1,
             total_erth_burned_uerth: "0",
-            total_prizes_paid_uerth: "0",
-            total_caretaker_received_uerth: "0",
+            total_prizes_paid_uanml: "0",
+            total_caretaker_received_uanml: "0",
             total_tickets_sold: 0,
-            current_grand_jackpot_uerth: "0",
+            current_grand_jackpot_uanml: "0",
             caretaker_option_id: 2,
             caretaker_pending_uerth: "0"
         )
     }
 
     private static func makePreviewRound(
-        basePriceUerth: UInt64,
         existingTickets: [TicketRecord] = [],
-        extraBurn: UInt64 = 0,
-        extraTickets: UInt64 = 0
+        oneAnmlUerth: UInt64 = 86_651_354_645
     ) -> RoundSnapshot {
         let now = UInt64(Date().timeIntervalSince1970)
         let ends = now + 4 * 86_400 + 11 * 3_600 + 32 * 60
         let extraPaid = existingTickets.reduce(UInt64(0)) { $0 + $1.paidValue }
-        let extraNet = extraPaid > extraBurn ? extraPaid - extraBurn : 0
+        let extraBurnAnml = existingTickets.reduce(UInt64(0)) { $0 + $1.burnedValue }
+        let extraNet = extraPaid > extraBurnAnml ? extraPaid - extraBurnAnml : 0
         let extraJP = (extraNet * 6_500) / 10_000
-        let extraGuar = extraNet - extraJP
+        let extraMini = extraNet - extraJP
+        let extraBurnErth = UInt64((Double(extraBurnAnml) / ZooFormat.micro) * Double(oneAnmlUerth))
 
         return RoundSnapshot(
             round_id: 14,
             started_at: now - 2 * 86_400,
             ends_at: ends,
             target_drand_round: 21_482_900,
-            base_price_uerth: String(basePriceUerth),
-            grand_jackpot_uerth: String(142_850_000_000 + extraJP),
-            guaranteed_pool_uerth: String(24_620_000_000 + extraGuar),
-            round_burned_uerth: String(8_410_000_000 + extraBurn),
-            caretaker_inflow_uerth: String(19_440_000_000),
-            total_tickets: 618 + extraTickets,
+            base_price_uanml: "1000000",
+            grand_jackpot_uanml: String(1_648_500_000 + extraJP),
+            guaranteed_pool_uanml: String(284_200_000 + extraMini),
+            round_burned_uerth: String(8_410_000_000 + extraBurnErth),
+            caretaker_inflow_uanml: String(224_000_000),
+            total_tickets: 618 + UInt64(existingTickets.count),
             unique_humans: 412 + (existingTickets.isEmpty ? 0 : 1),
             settled: false,
             jackpot_won: false,
@@ -676,20 +739,20 @@ final class CasinoStore {
                 started_at: now - 9 * 86_400,
                 ends_at: now - 2 * 86_400,
                 target_drand_round: 21_281_300,
-                base_price_uerth: "24800000",
-                grand_jackpot_uerth: "118400000000",
-                guaranteed_pool_uerth: "21200000000",
+                base_price_uanml: "1000000",
+                grand_jackpot_uanml: "1366000000",
+                guaranteed_pool_uanml: "244600000",
                 round_burned_uerth: "7320000000",
-                caretaker_inflow_uerth: "18900000000",
+                caretaker_inflow_uanml: "218000000",
                 total_tickets: 544,
                 unique_humans: 376,
                 settled: true,
                 jackpot_won: false,
                 randomness_hex: "8a91c4e0f23b1098a77d4f22c1b09e8f11223344556677889900aabbccddeeff",
                 winners: [
-                    WinnerRecord(ticket_id: 214, handle: "solenne", prize_tier: "Salon Grand Prize", amount_uerth: "12720000000"),
-                    WinnerRecord(ticket_id: 88, handle: "kieran", prize_tier: "Lucky Human", amount_uerth: "1696000000"),
-                    WinnerRecord(ticket_id: 401, handle: "nadia", prize_tier: "Lucky Human", amount_uerth: "1696000000"),
+                    WinnerRecord(ticket_id: 214, handle: "solenne", prize_tier: "Mini Main Prize", amount_uanml: "146760000"),
+                    WinnerRecord(ticket_id: 88, handle: "kieran", prize_tier: "Mini Winner", amount_uanml: "19568000"),
+                    WinnerRecord(ticket_id: 401, handle: "nadia", prize_tier: "Mini Winner", amount_uanml: "19568000"),
                 ]
             ),
             RoundSnapshot(
@@ -697,19 +760,19 @@ final class CasinoStore {
                 started_at: now - 16 * 86_400,
                 ends_at: now - 9 * 86_400,
                 target_drand_round: 21_079_700,
-                base_price_uerth: "23900000",
-                grand_jackpot_uerth: "96100000000",
-                guaranteed_pool_uerth: "19850000000",
+                base_price_uanml: "1000000",
+                grand_jackpot_uanml: "1109000000",
+                guaranteed_pool_uanml: "229000000",
                 round_burned_uerth: "6890000000",
-                caretaker_inflow_uerth: "17600000000",
+                caretaker_inflow_uanml: "203000000",
                 total_tickets: 492,
                 unique_humans: 341,
                 settled: true,
                 jackpot_won: true,
                 randomness_hex: "4f72a1c90e84b312d001f8a9c4b6e2d1a0b9c8d7e6f504132231405968778695",
                 winners: [
-                    WinnerRecord(ticket_id: 19, handle: "matteo", prize_tier: "Grand Jackpot", amount_uerth: "96100000000"),
-                    WinnerRecord(ticket_id: 311, handle: "elena", prize_tier: "Salon Grand Prize", amount_uerth: "11910000000"),
+                    WinnerRecord(ticket_id: 19, handle: "matteo", prize_tier: "Grand Jackpot", amount_uanml: "1109000000"),
+                    WinnerRecord(ticket_id: 311, handle: "elena", prize_tier: "Mini Main Prize", amount_uanml: "137400000"),
                 ]
             ),
         ]
@@ -719,11 +782,11 @@ final class CasinoStore {
         LedgerStatsPayload(
             current_round_id: 14,
             total_erth_burned_uerth: "94280000000",
-            total_prizes_paid_uerth: "612400000000",
-            total_caretaker_received_uerth: "218500000000",
+            total_prizes_paid_uanml: "7067000000",
+            total_caretaker_received_uanml: "2521000000",
             total_tickets_sold: 6_842,
-            current_grand_jackpot_uerth: "142850000000",
-            caretaker_option_id: 7,
+            current_grand_jackpot_uanml: "1648500000",
+            caretaker_option_id: 2,
             caretaker_pending_uerth: "4120000000"
         )
     }

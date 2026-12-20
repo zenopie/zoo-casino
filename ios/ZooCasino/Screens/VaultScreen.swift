@@ -76,11 +76,8 @@ struct VaultScreen: View {
                             .font(SalonTheme.smallCaps(11, weight: .bold))
                             .tracking(1.6)
                             .foregroundStyle(SalonTheme.goldLight)
-                        Text("· \(ticket.anmlLabel) ANML EQ.")
-                            .font(SalonTheme.smallCaps(10, weight: .medium))
-                            .foregroundStyle(SalonTheme.stone)
                     }
-                    Text("\(ZooFormat.erth(ticket.paidValue)) ERTH  ·  \(ZooFormat.erth(ticket.burnedValue)) burned")
+                    Text("\(ZooFormat.anml(ticket.paidValue)) ANML  ·  Shielded entry")
                         .font(SalonTheme.tabular(12, weight: .medium))
                         .foregroundStyle(SalonTheme.ivory)
                 }
@@ -162,7 +159,7 @@ struct VaultScreen: View {
                                     .foregroundStyle(w.prize_tier == "Grand Jackpot" ? SalonTheme.gold : SalonTheme.stone)
                             }
                             Spacer()
-                            Text("+\(ZooFormat.erthWhole(w.amountValue)) ERTH")
+                            Text("+\(ZooFormat.anml(w.amountValue)) ANML")
                                 .font(SalonTheme.tabular(13, weight: .semibold))
                                 .foregroundStyle(SalonTheme.goldLight)
                         }

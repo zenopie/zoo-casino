@@ -62,7 +62,7 @@ struct WalletConnectSheet: View {
 
                 balanceRow("Public ERTH", "\(ZooFormat.erth(wallet.publicErthUerth)) ERTH")
                 balanceRow("Shielded ERTH", "\(ZooFormat.erth(wallet.shieldedErthUerth)) ERTH")
-                balanceRow("Shielded ANML", "\(ZooFormat.erth(wallet.shieldedAnmlUanml)) ANML")
+                balanceRow("Shielded ANML", "\(ZooFormat.anml(wallet.shieldedAnmlUanml)) ANML")
             }
             .padding(18)
             .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 14))

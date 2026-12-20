@@ -15,7 +15,7 @@ struct SalonScreen: View {
                 }
                 grandJackpotCard
                 roundMetricsStrip
-                weeklyPrizesCard
+                miniPrizesCard
                 escalatorSection
                 acquireTicketPanel
                 Spacer(minLength: 28)
@@ -85,20 +85,28 @@ struct SalonScreen: View {
 
                 VStack(spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(ZooFormat.erthWhole(round.grandJackpotValue))
+                        Text(ZooFormat.anml(round.grandJackpotValue))
                             .font(SalonTheme.displaySerif(46, weight: .medium))
                             .foregroundStyle(SalonTheme.goldMetallic)
                             .contentTransition(.numericText())
                             .minimumScaleFactor(0.65)
                             .lineLimit(1)
-                        Text("ERTH")
+                        Text("ANML")
                             .font(SalonTheme.displaySerif(18, weight: .regular))
                             .foregroundStyle(SalonTheme.gold.opacity(0.85))
                     }
 
-                    Text("≈ \(ZooFormat.anmlEquivalent(uerth: round.grandJackpotValue, basePriceUerth: round.basePriceValue)) ANML  ·  +\(ZooFormat.erthWhole(round.guaranteedPoolValue)) Weekly")
-                        .font(SalonTheme.tabular(12, weight: .regular))
-                        .foregroundStyle(SalonTheme.ivory.opacity(0.78))
+                    if let spot = store.liveOneAnmlUerth, round.grandJackpotValue > 0 {
+                        Text("≈ \(ZooFormat.erthEquivalent(uanml: round.grandJackpotValue, oneAnmlUerth: spot)) ERTH  ·  +\(ZooFormat.anml(round.guaranteedPoolValue)) ANML Minis")
+                            .font(SalonTheme.tabular(12, weight: .regular))
+                            .foregroundStyle(SalonTheme.ivory.opacity(0.78))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    } else {
+                        Text("+\(ZooFormat.anml(round.guaranteedPoolValue)) ANML Mini Pool")
+                            .font(SalonTheme.tabular(12, weight: .regular))
+                            .foregroundStyle(SalonTheme.ivory.opacity(0.78))
+                    }
                 }
                 .padding(.vertical, 4)
 
@@ -124,7 +132,7 @@ struct SalonScreen: View {
                             .font(SalonTheme.smallCaps(9, weight: .semibold))
                             .tracking(1.6)
                             .foregroundStyle(SalonTheme.stone)
-                        Text(String(format: "+%.1f / hr", store.caretakerHourlyErth))
+                        Text(caretakerRateLabel)
                             .font(SalonTheme.tabular(13, weight: .medium))
                             .foregroundStyle(SalonTheme.goldLight)
                     }
@@ -135,17 +143,25 @@ struct SalonScreen: View {
         .shadow(color: Color.black.opacity(0.55), radius: 22, y: 12)
     }
 
+    private var caretakerRateLabel: String {
+        let rate = store.caretakerHourlyAnml
+        if rate <= 0 { return "+0 ANML/hr" }
+        if rate >= 10 { return String(format: "+%.1f ANML/hr", rate) }
+        return String(format: "+%.2f ANML/hr", rate)
+    }
+
     // MARK: - Round Metrics Strip
 
     private var roundMetricsStrip: some View {
         let round = store.currentRound
         let hitPct = min(100.0, (Double(round.total_tickets) / 50.0) * 100.0)
         let hitText = hitPct >= 10 ? String(format: "%.0f%%", hitPct) : String(format: "%.1f%%", hitPct)
+        let spotDetail = store.liveOneAnmlUerth.map { "≈ \(ZooFormat.erthWhole($0)) ERTH" } ?? "base"
         return HStack(spacing: 10) {
             metricTile(
-                label: "1 ANML",
-                value: ZooFormat.erthWhole(round.basePriceValue),
-                detail: "ERTH"
+                label: "TICKET #1",
+                value: "\(ZooFormat.anml(store.basePriceUanml)) ANML",
+                detail: spotDetail
             )
             metricTile(
                 label: "PLAYERS",
@@ -186,9 +202,9 @@ struct SalonScreen: View {
         )
     }
 
-    // MARK: - Guaranteed Weekly Prizes (Main + Lucky Mini Winners)
+    // MARK: - Mini Prizes (Split by Ticket Every Round)
 
-    private var weeklyPrizesCard: some View {
+    private var miniPrizesCard: some View {
         let pool = store.currentRound.guaranteedPoolValue
         let tickets = store.currentRound.total_tickets
         let miniCount = min(5, max(0, Int(tickets > 0 ? tickets - 1 : 5)))
@@ -198,7 +214,7 @@ struct SalonScreen: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("GUARANTEED WEEKLY PRIZES")
+                Text("MINI PRIZES")
                     .font(SalonTheme.smallCaps(9.5, weight: .semibold))
                     .tracking(1.8)
                     .foregroundStyle(SalonTheme.gold)
@@ -214,11 +230,11 @@ struct SalonScreen: View {
 
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("MAIN WINNER · 60%")
+                    Text("MAIN · 60%")
                         .font(SalonTheme.smallCaps(8.5, weight: .semibold))
                         .tracking(1.2)
                         .foregroundStyle(SalonTheme.ash)
-                    Text("\(ZooFormat.erthWhole(mainShare)) ERTH")
+                    Text("\(ZooFormat.anml(mainShare)) ANML")
                         .font(SalonTheme.tabular(15, weight: .semibold))
                         .foregroundStyle(SalonTheme.goldLight)
                         .lineLimit(1)
@@ -231,11 +247,11 @@ struct SalonScreen: View {
                     .frame(width: 0.8, height: 32)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(max(1, miniCount)) MINI WINNERS · 40%")
+                    Text("\(max(1, miniCount)) MINIS · 40%")
                         .font(SalonTheme.smallCaps(8.5, weight: .semibold))
                         .tracking(1.2)
                         .foregroundStyle(SalonTheme.ash)
-                    Text("\(ZooFormat.erthWhole(perMini)) ERTH ea")
+                    Text("\(ZooFormat.anml(perMini)) ANML ea")
                         .font(SalonTheme.tabular(15, weight: .semibold))
                         .foregroundStyle(SalonTheme.ivory)
                         .lineLimit(1)
@@ -279,11 +295,17 @@ struct SalonScreen: View {
     }
 
     private func escalatorPlaque(_ tier: EscalatorTier) -> some View {
-        let selected = store.previewTierIndex == tier.ticketIndex
+        let buyStart = store.nextTicketIndex
+        let buyEnd = buyStart + store.clampedTicketQuantity - 1
+        let inSelectedBundle = !tier.owned && tier.ticketIndex >= buyStart && tier.ticketIndex <= buyEnd
         return Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            withAnimation(.easeOut(duration: 0.2)) {
+            withAnimation(.easeOut(duration: 0.18)) {
                 store.previewTierIndex = tier.ticketIndex
+                if !tier.owned {
+                    let desiredQty = max(1, tier.ticketIndex - store.ownedCount)
+                    store.ticketQuantity = min(store.maxSelectableQuantity, desiredQty)
+                }
             }
         } label: {
             VStack(alignment: .leading, spacing: 10) {
@@ -298,8 +320,8 @@ struct SalonScreen: View {
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
                             .background(SalonTheme.emeraldAccent.opacity(0.14), in: Capsule())
-                    } else if tier.isNextToBuy {
-                        Text("NEXT")
+                    } else if inSelectedBundle {
+                        Text(tier.isNextToBuy && store.clampedTicketQuantity == 1 ? "NEXT" : "IN BAG")
                             .font(SalonTheme.smallCaps(8.5, weight: .bold))
                             .tracking(1.2)
                             .foregroundStyle(SalonTheme.obsidian)
@@ -314,25 +336,25 @@ struct SalonScreen: View {
                         .font(SalonTheme.smallCaps(9.5, weight: .semibold))
                         .tracking(1.5)
                         .foregroundStyle(SalonTheme.stone)
-                    Text("\(tier.anmlLabel) ANML")
+                    Text("\(ZooFormat.anml(tier.priceUanml)) ANML")
                         .font(SalonTheme.displaySerif(19, weight: .semibold))
                         .foregroundStyle(SalonTheme.ivory)
-                    Text("\(ZooFormat.erth(tier.priceUerth)) ERTH")
-                        .font(SalonTheme.tabular(11.5, weight: .medium))
+                    Text("Ticket #\(tier.ticketIndex)")
+                        .font(SalonTheme.tabular(11, weight: .medium))
                         .foregroundStyle(SalonTheme.gold)
                 }
             }
             .padding(14)
-            .frame(width: 142)
+            .frame(width: 138)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(selected ? SalonTheme.obsidianElevated : SalonTheme.obsidianSurface)
+                    .fill(inSelectedBundle ? SalonTheme.obsidianElevated : SalonTheme.obsidianSurface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(
-                        selected ? SalonTheme.gold.opacity(0.85) : SalonTheme.obsidianHairline,
-                        lineWidth: selected ? 1.2 : 0.7
+                        inSelectedBundle ? SalonTheme.gold.opacity(0.85) : SalonTheme.obsidianHairline,
+                        lineWidth: inSelectedBundle ? 1.2 : 0.7
                     )
             )
         }
@@ -343,14 +365,61 @@ struct SalonScreen: View {
 
     private var acquireTicketPanel: some View {
         let next = store.nextTierToBuy
+        let qty = store.clampedTicketQuantity
+        let endIdx = next.ticketIndex + qty - 1
+        let totalUanml = store.selectedBuyTotalUanml
         let currentOdds = ZooFormat.oddsPercent(ticketsOwned: store.ownedCount, totalTickets: store.currentRound.total_tickets)
-        let projectedOdds = ZooFormat.oddsPercent(ticketsOwned: store.ownedCount, totalTickets: store.currentRound.total_tickets, adding: 1)
+        let projectedOdds = ZooFormat.oddsPercent(ticketsOwned: store.ownedCount, totalTickets: store.currentRound.total_tickets, adding: qty)
+        let ticketRangeLabel = qty == 1 ? "Ticket #\(next.ticketIndex)" : "Tickets #\(next.ticketIndex)–#\(endIdx)"
 
         return VStack(spacing: 14) {
             VStack(spacing: 10) {
+                if store.isLotteryBettingOpen {
+                    HStack {
+                        Text("Quantity")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(SalonTheme.stone)
+                        Spacer()
+                        HStack(spacing: 12) {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                store.ticketQuantity = max(1, qty - 1)
+                            } label: {
+                                Image(systemName: "minus")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(qty > 1 ? SalonTheme.goldLight : SalonTheme.ash)
+                                    .frame(width: 26, height: 26)
+                                    .background(SalonTheme.obsidianElevated, in: Circle())
+                                    .overlay(Circle().stroke(SalonTheme.obsidianHairline, lineWidth: 0.7))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(qty <= 1)
+
+                            Text("\(qty)")
+                                .font(SalonTheme.tabular(14, weight: .semibold))
+                                .foregroundStyle(SalonTheme.ivory)
+                                .frame(minWidth: 20)
+
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                store.ticketQuantity = min(store.maxSelectableQuantity, qty + 1)
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(qty < store.maxSelectableQuantity ? SalonTheme.goldLight : SalonTheme.ash)
+                                    .frame(width: 26, height: 26)
+                                    .background(SalonTheme.obsidianElevated, in: Circle())
+                                    .overlay(Circle().stroke(SalonTheme.obsidianHairline, lineWidth: 0.7))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(qty >= store.maxSelectableQuantity)
+                        }
+                    }
+                }
+
                 detailRow(
-                    "Ticket #\(next.ticketIndex)",
-                    "\(next.anmlLabel) ANML · \(ZooFormat.erth(next.priceUerth)) ERTH"
+                    ticketRangeLabel,
+                    "\(ZooFormat.anml(totalUanml)) ANML"
                 )
                 detailRow(
                     "Win Share",
@@ -395,7 +464,7 @@ struct SalonScreen: View {
                 SalonGoldButton(
                     title: store.wallet == nil
                         ? "Connect Earth Wallet"
-                        : "Buy Ticket #\(next.ticketIndex) · \(ZooFormat.erthWhole(next.priceUerth)) ERTH"
+                        : "Buy \(qty == 1 ? "Ticket #\(next.ticketIndex)" : "\(qty) Tickets") · \(ZooFormat.anml(totalUanml)) ANML"
                 ) {
                     store.acquireNextTicket()
                 }

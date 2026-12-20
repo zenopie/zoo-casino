@@ -33,11 +33,16 @@ struct TicketAcquiredSheet: View {
                             .tracking(2.6)
                             .foregroundStyle(SalonTheme.gold)
 
-                        Text("Ticket #\(event.ticketIndex)")
-                            .font(SalonTheme.displaySerif(34, weight: .semibold))
-                            .foregroundStyle(SalonTheme.ivory)
+                        Text(
+                            event.ticketCount > 1
+                                ? "\(event.ticketCount) Tickets (#\(event.ticketIndex)–#\(event.ticketIndex + event.ticketCount - 1))"
+                                : "Ticket #\(event.ticketIndex)"
+                        )
+                        .font(SalonTheme.displaySerif(event.ticketCount > 1 ? 26 : 34, weight: .semibold))
+                        .foregroundStyle(SalonTheme.ivory)
+                        .multilineTextAlignment(.center)
 
-                        Text("Round \(event.roundID) · \(event.anmlLabel) ANML")
+                        Text("Round \(event.roundID) · \(ZooFormat.anml(event.paidUanml)) ANML")
                             .font(.system(size: 13.5))
                             .foregroundStyle(SalonTheme.stone)
 
@@ -45,9 +50,9 @@ struct TicketAcquiredSheet: View {
                             .padding(.horizontal, 18)
 
                         VStack(spacing: 8) {
-                            row("Paid", "\(ZooFormat.erth(event.paidUerth)) ERTH")
-                            row("Burned", "\(ZooFormat.erth(event.burnedUerth)) ERTH", accent: SalonTheme.oxbloodBright)
-                            row("Payout", "Shielded")
+                            row("Paid", "\(ZooFormat.anml(event.paidUanml)) ANML")
+                            row("ERTH Burn Swap", "\(ZooFormat.anml(event.burnedUanml)) ANML", accent: SalonTheme.oxbloodBright)
+                            row("Payout", "Shielded ANML")
                             row("Tx", String(event.txHash.prefix(16)))
                         }
                         .padding(.top, 4)
