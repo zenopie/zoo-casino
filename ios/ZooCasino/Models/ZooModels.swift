@@ -147,6 +147,85 @@ struct RecentDrawsPayload: Codable, Equatable {
     let draws: [RoundSnapshot]
 }
 
+// MARK: - Zoo Derby Models (mirror contract/src/msg.rs)
+
+struct DerbyLaneView: Codable, Identifiable, Equatable {
+    var id: UInt8 { lane }
+    let lane: UInt8
+    let name: String
+    let pool_uanml: String
+    let bet_count: UInt64
+
+    var poolValue: UInt64 { UInt64(pool_uanml) ?? 0 }
+
+    var symbol: String {
+        switch lane {
+        case 0: "crown.fill"
+        case 1: "bolt.fill"
+        case 2: "eye.fill"
+        case 3: "leaf.fill"
+        case 4: "water.waves"
+        default: "wind"
+        }
+    }
+}
+
+struct DerbyRaceSnapshot: Codable, Identifiable, Equatable {
+    var id: UInt64 { race_id }
+    let race_id: UInt64
+    let started_at: UInt64
+    let ends_at: UInt64
+    let target_drand_round: UInt64
+    let base_price_uanml: String
+    let total_pool_uanml: String
+    let rollover_in_uanml: String
+    let dealer_tip_bps: UInt16
+    let total_bets: UInt64
+    let unique_humans: UInt64
+    let lanes: [DerbyLaneView]
+    let settled: Bool
+    let winning_lane: UInt8?
+    let rolled_over: Bool
+    let randomness_hex: String?
+
+    var basePriceValue: UInt64 { UInt64(base_price_uanml) ?? 250_000 }
+    var totalPoolValue: UInt64 { UInt64(total_pool_uanml) ?? 0 }
+    var rolloverValue: UInt64 { UInt64(rollover_in_uanml) ?? 0 }
+    var dealerTipValue: UInt64 { (totalPoolValue * UInt64(dealer_tip_bps)) / 10_000 }
+
+    func multiplierText(for lane: DerbyLaneView) -> String {
+        let netDist = totalPoolValue > dealerTipValue ? totalPoolValue - dealerTipValue : totalPoolValue
+        guard netDist > 0 else { return "—" }
+        let laneStake = lane.poolValue
+        guard laneStake > 0 else { return "OPEN" }
+        let mult = Double(netDist) / Double(laneStake)
+        if mult >= 10 { return String(format: "%.1f×", mult) }
+        return String(format: "%.2f×", mult)
+    }
+}
+
+struct RecentDerbyPayload: Codable, Equatable {
+    let races: [DerbyRaceSnapshot]
+}
+
+struct DerbyBetRecord: Codable, Identifiable, Equatable {
+    var id: UInt64 { bet_id }
+    let bet_id: UInt64
+    let bet_index: UInt32
+    let lane: UInt8
+    let paid_uanml: String
+    let net_stake_uanml: String
+    let entered_at: UInt64
+
+    var paidValue: UInt64 { UInt64(paid_uanml) ?? 0 }
+}
+
+struct HumanDerbyBetsPayload: Codable, Equatable {
+    let race_id: UInt64
+    let handle: String
+    let bets: [DerbyBetRecord]
+}
+
 /// Menagerie naming for each doubling ticket tier (1, 2, 4, 8, ... ANML).
 struct EscalatorTier: Identifiable, Equatable {
     var id: Int { ticketIndex }

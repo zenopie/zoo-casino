@@ -69,4 +69,7 @@ pub enum ContractError {
 
     #[error("No pending prize found for round {round_id} ticket {ticket_id}")]
     NoPendingPrize { round_id: u64, ticket_id: u64 },
+
+    #[error("Invalid derby lane {lane}: must be 0..=5")]
+    InvalidDerbyLane { lane: u8 },
 }

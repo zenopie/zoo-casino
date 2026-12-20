@@ -317,6 +317,17 @@ struct SalonScreen: View {
             ) {
                 store.acquireNextTicket()
             }
+
+            SalonOutlineButton(
+                title: store.isSettlingLottery
+                    ? "Fetching drand & Settling…"
+                    : store.isLotteryReadyToSettle
+                        ? "Settle Round #\(store.currentRound.round_id) Now"
+                        : "Settle Round #\(store.currentRound.round_id) (drand #\(store.currentRound.target_drand_round))",
+                icon: "checkmark.seal"
+            ) {
+                Task { await store.settleLotteryRound() }
+            }
         }
     }
 

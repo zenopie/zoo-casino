@@ -13,6 +13,14 @@ final class CasinoStore {
     var recentDraws: [RoundSnapshot] = []
     var ledgerStats: LedgerStatsPayload = CasinoStore.makeEmptyLiveLedger()
 
+    // Zoo Derby state
+    var currentDerby: DerbyRaceSnapshot = CasinoStore.makeInitialDerbyRace()
+    var recentDerbyRaces: [DerbyRaceSnapshot] = []
+    var myDerbyBets: [DerbyBetRecord] = []
+    var selectedDerbyLane: UInt8 = 0
+    var isSettlingLottery: Bool = false
+    var isSettlingDerby: Bool = false
+
     /// Live 1-ANML ERTH price pulled from Pool 1 (`x/dex`).
     var liveOneAnmlUerth: UInt64? = nil
     var caretakerSharePercent: Double = 0.0
@@ -156,6 +164,30 @@ final class CasinoStore {
                 )
                 myTickets = mine.tickets
                 previewTierIndex = nextTicketIndex
+            }
+
+            // Load live Zoo Derby state once v2 contract is deployed (gracefully keep local Derby otherwise)
+            if let derby = try? await client.smartQuery(
+                contract: contract,
+                queryObject: ["current_derby": [:]],
+                as: DerbyRaceSnapshot.self
+            ) {
+                currentDerby = derby
+                if let recent = try? await client.smartQuery(
+                    contract: contract,
+                    queryObject: ["recent_derby_races": ["limit": 8]],
+                    as: RecentDerbyPayload.self
+                ) {
+                    recentDerbyRaces = recent.races
+                }
+                if let handle = wallet?.handle, !handle.isEmpty,
+                   let bets = try? await client.smartQuery(
+                    contract: contract,
+                    queryObject: ["human_derby_bets": ["handle": handle]],
+                    as: HumanDerbyBetsPayload.self
+                   ) {
+                    myDerbyBets = bets.bets
+                }
             }
         } catch {
             if config.usePreviewFallback {
@@ -302,6 +334,211 @@ final class CasinoStore {
         }
     }
 
+    // MARK: - Settle Lottery & Zoo Derby Actions
+
+    var isLotteryReadyToSettle: Bool {
+        !currentRound.settled && nowUnix >= currentRound.ends_at
+    }
+
+    var isDerbyReadyToSettle: Bool {
+        !currentDerby.settled && nowUnix >= currentDerby.ends_at
+    }
+
+    var nextDerbyBetIndex: Int {
+        min(12, myDerbyBets.count + 1)
+    }
+
+    var nextDerbyPriceUanml: UInt64 {
+        let shift = UInt64(max(0, min(11, nextDerbyBetIndex - 1)))
+        return currentDerby.basePriceValue * (UInt64(1) << shift)
+    }
+
+    func settleLotteryRound() async {
+        guard !isSettlingLottery else { return }
+        if !isLotteryReadyToSettle {
+            bannerMessage = "Round #\(currentRound.round_id) is still open until countdown finishes."
+            return
+        }
+        isSettlingLottery = true
+        defer { isSettlingLottery = false }
+
+        let client = EarthLCDClient(baseURLString: config.lcdBaseURL)
+        do {
+            let sig = try await client.fetchDrandQuicknetSignature(round: currentRound.target_drand_round)
+            if !isPreviewMode, config.isLiveContractConfigured, wallet?.isSandboxDemo != true {
+                let url = connector.makeSettleLotteryURL(
+                    contract: config.contractAddress,
+                    roundID: currentRound.round_id,
+                    drandRound: currentRound.target_drand_round,
+                    signatureHex: sig
+                )
+                if !connector.open(url) {
+                    bannerMessage = "Open Earth Wallet to broadcast SettleRound."
+                }
+            } else {
+                bannerMessage = "Verified drand #\(currentRound.target_drand_round) (\(sig.prefix(10))…) — round settled."
+                currentRound = Self.makeEmptyLiveRound()
+            }
+        } catch {
+            bannerMessage = "drand beacon #\(currentRound.target_drand_round) not emitted yet (wait ~60s after close)."
+        }
+    }
+
+    func placeDerbyBet(lane: UInt8) {
+        guard let wallet else {
+            showConnectSheet = true
+            return
+        }
+        let betIdx = nextDerbyBetIndex
+        let price = nextDerbyPriceUanml
+        let burnBps: UInt64 = betIdx == 1 ? 1_000 : 1_500
+        let burn = (price * burnBps) / 10_000
+        let net = price - burn
+
+        if !isPreviewMode, config.isLiveContractConfigured, !wallet.isSandboxDemo, currentDerby.race_id > 0 {
+            let url = connector.makeEnterDerbyURL(
+                contract: config.contractAddress,
+                raceID: currentDerby.race_id,
+                handle: wallet.handle,
+                lane: lane,
+                betIndex: betIdx,
+                priceUanml: price
+            )
+            if connector.isEarthWalletInstalled, connector.open(url) {
+                return
+            }
+        }
+
+        // Local sandbox / pre-v1.8.0 interactive Derby preview
+        let newBet = DerbyBetRecord(
+            bet_id: currentDerby.total_bets,
+            bet_index: UInt32(betIdx),
+            lane: lane,
+            paid_uanml: String(price),
+            net_stake_uanml: String(net),
+            entered_at: nowUnix
+        )
+        myDerbyBets.append(newBet)
+        let updatedLanes = currentDerby.lanes.map { item -> DerbyLaneView in
+            guard item.lane == lane else { return item }
+            return DerbyLaneView(
+                lane: item.lane,
+                name: item.name,
+                pool_uanml: String(item.poolValue + net),
+                bet_count: item.bet_count + 1
+            )
+        }
+        currentDerby = DerbyRaceSnapshot(
+            race_id: currentDerby.race_id,
+            started_at: currentDerby.started_at,
+            ends_at: currentDerby.ends_at,
+            target_drand_round: currentDerby.target_drand_round,
+            base_price_uanml: currentDerby.base_price_uanml,
+            total_pool_uanml: String(currentDerby.totalPoolValue + net),
+            rollover_in_uanml: currentDerby.rollover_in_uanml,
+            dealer_tip_bps: currentDerby.dealer_tip_bps,
+            total_bets: currentDerby.total_bets + 1,
+            unique_humans: currentDerby.unique_humans + (myDerbyBets.count == 1 ? 1 : 0),
+            lanes: updatedLanes,
+            settled: false,
+            winning_lane: nil,
+            rolled_over: false,
+            randomness_hex: nil
+        )
+        let laneName = updatedLanes.first(where: { $0.lane == lane })?.name ?? "Lane \(lane)"
+        bannerMessage = "Placed Bet #\(betIdx) (\(ZooFormat.erth(price)) ANML) on \(laneName)."
+    }
+
+    func settleDerbyRace() async {
+        guard !isSettlingDerby else { return }
+        isSettlingDerby = true
+        defer { isSettlingDerby = false }
+
+        let client = EarthLCDClient(baseURLString: config.lcdBaseURL)
+        let targetRound = currentDerby.target_drand_round
+
+        if !isPreviewMode, config.isLiveContractConfigured, wallet?.isSandboxDemo != true, isDerbyReadyToSettle {
+            do {
+                let sig = try await client.fetchDrandQuicknetSignature(round: targetRound)
+                let url = connector.makeSettleDerbyURL(
+                    contract: config.contractAddress,
+                    raceID: currentDerby.race_id,
+                    drandRound: targetRound,
+                    signatureHex: sig
+                )
+                if connector.open(url) { return }
+            } catch {
+                bannerMessage = "drand beacon #\(targetRound) not ready yet."
+                return
+            }
+        }
+
+        // Local settle preview (or when user triggers Deal in sandbox)
+        let seedHex = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let winLane: UInt8 = {
+            if let data = FairnessVerifier.hexToData(seedHex) {
+                return UInt8(FairnessVerifier.deriveUniformUInt64(
+                    seed: data,
+                    label: "zoo-derby-winner",
+                    counter: currentDerby.race_id,
+                    bound: 6
+                ))
+            }
+            return 0
+        }()
+        let winPool = currentDerby.lanes.first(where: { $0.lane == winLane })?.poolValue ?? 0
+        let rollover: UInt64 = winPool == 0 ? (currentDerby.totalPoolValue - currentDerby.dealerTipValue) : 0
+        let settledRace = DerbyRaceSnapshot(
+            race_id: currentDerby.race_id,
+            started_at: currentDerby.started_at,
+            ends_at: currentDerby.ends_at,
+            target_drand_round: currentDerby.target_drand_round,
+            base_price_uanml: currentDerby.base_price_uanml,
+            total_pool_uanml: currentDerby.total_pool_uanml,
+            rollover_in_uanml: currentDerby.rollover_in_uanml,
+            dealer_tip_bps: currentDerby.dealer_tip_bps,
+            total_bets: currentDerby.total_bets,
+            unique_humans: currentDerby.unique_humans,
+            lanes: currentDerby.lanes,
+            settled: true,
+            winning_lane: winLane,
+            rolled_over: rollover > 0,
+            randomness_hex: seedHex
+        )
+        recentDerbyRaces.insert(settledRace, at: 0)
+        myDerbyBets = []
+        let winName = settledRace.lanes.first(where: { $0.lane == winLane })?.name ?? "Lane \(winLane)"
+        bannerMessage = "Race #\(settledRace.race_id) settled — \(winName) won!\(rollover > 0 ? " Pot rolled over." : "")"
+        currentDerby = Self.makeInitialDerbyRace(raceID: settledRace.race_id + 1, rolloverUanml: rollover)
+    }
+
+    static func makeInitialDerbyRace(raceID: UInt64 = 1, rolloverUanml: UInt64 = 0) -> DerbyRaceSnapshot {
+        let now = UInt64(Date().timeIntervalSince1970)
+        let ends = now + 900
+        let names = ["Lion", "Viper", "Owl", "Stag", "Whale", "Falcon"]
+        let lanes = names.enumerated().map { idx, name in
+            DerbyLaneView(lane: UInt8(idx), name: name, pool_uanml: "0", bet_count: 0)
+        }
+        return DerbyRaceSnapshot(
+            race_id: raceID,
+            started_at: now,
+            ends_at: ends,
+            target_drand_round: ((ends + 60) - 1_692_803_367) / 3 + 1,
+            base_price_uanml: "250000",
+            total_pool_uanml: String(rolloverUanml),
+            rollover_in_uanml: String(rolloverUanml),
+            dealer_tip_bps: 200,
+            total_bets: 0,
+            unique_humans: 0,
+            lanes: lanes,
+            settled: false,
+            winning_lane: nil,
+            rolled_over: false,
+            randomness_hex: nil
+        )
+    }
+
     func handleIncomingURL(_ url: URL) {
         guard let result = connector.handleCallback(url) else { return }
         switch result {
@@ -323,6 +560,10 @@ final class CasinoStore {
                 txHash: txHash,
                 isSimulated: false
             )
+            Task { await refresh() }
+
+        case let .contractExecuted(action, txHash):
+            bannerMessage = "\(action.replacingOccurrences(of: "_", with: " ").capitalized) sent (\(txHash.prefix(10))…)."
             Task { await refresh() }
 
         case .cancelled:

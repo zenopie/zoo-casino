@@ -80,6 +80,26 @@ pub enum ExecuteMsg {
         signature_hex: String,
     },
 
+    /// Place 1 or more doubling bets on a Zoo Derby animal lane (0..=5) in shielded ANML.
+    /// First bet = 0.25 ANML (10% ERTH burn); each extra bet doubles (15% ERTH burn).
+    EnterDerby {
+        handle: String,
+        lane: u8,
+        quantity: Option<u32>,
+        payout_rho_hex: String,
+        payout_rcm_hex: String,
+        payout_ciphertext_hex: String,
+    },
+
+    /// Permissionlessly settle an ended Zoo Derby race with its drand Quicknet BLS12-381
+    /// signature, earning a 2% Dealer Tip in shielded ANML and paying winning lane bettors.
+    SettleDerby {
+        drand_round: u64,
+        signature_hex: String,
+        dealer_payout_pc: Option<Binary>,
+        dealer_payout_ciphertext: Option<Binary>,
+    },
+
     SetCaretakerOption {
         option_id: Option<u64>,
     },
@@ -126,6 +146,18 @@ pub enum QueryMsg {
 
     #[returns(RecentDrawsResponse)]
     RecentDraws { limit: Option<u32> },
+
+    #[returns(DerbyRaceResponse)]
+    CurrentDerby {},
+
+    #[returns(RecentDerbyRacesResponse)]
+    RecentDerbyRaces { limit: Option<u32> },
+
+    #[returns(HumanDerbyBetsResponse)]
+    HumanDerbyBets {
+        handle: String,
+        race_id: Option<u64>,
+    },
 }
 
 #[cw_serde]
@@ -223,4 +255,53 @@ pub struct LedgerStatsResponse {
 #[cw_serde]
 pub struct RecentDrawsResponse {
     pub draws: Vec<RoundResponse>,
+}
+
+#[cw_serde]
+pub struct DerbyLaneView {
+    pub lane: u8,
+    pub name: String,
+    pub pool_uanml: Uint128,
+    pub bet_count: u64,
+}
+
+#[cw_serde]
+pub struct DerbyRaceResponse {
+    pub race_id: u64,
+    pub started_at: u64,
+    pub ends_at: u64,
+    pub target_drand_round: u64,
+    pub base_price_uanml: Uint128,
+    pub total_pool_uanml: Uint128,
+    pub rollover_in_uanml: Uint128,
+    pub dealer_tip_bps: u16,
+    pub total_bets: u64,
+    pub unique_humans: u64,
+    pub lanes: Vec<DerbyLaneView>,
+    pub settled: bool,
+    pub winning_lane: Option<u8>,
+    pub rolled_over: bool,
+    pub randomness_hex: Option<String>,
+}
+
+#[cw_serde]
+pub struct RecentDerbyRacesResponse {
+    pub races: Vec<DerbyRaceResponse>,
+}
+
+#[cw_serde]
+pub struct DerbyBetView {
+    pub bet_id: u64,
+    pub bet_index: u32,
+    pub lane: u8,
+    pub paid_uanml: Uint128,
+    pub net_stake_uanml: Uint128,
+    pub entered_at: u64,
+}
+
+#[cw_serde]
+pub struct HumanDerbyBetsResponse {
+    pub race_id: u64,
+    pub handle: String,
+    pub bets: Vec<DerbyBetView>,
 }

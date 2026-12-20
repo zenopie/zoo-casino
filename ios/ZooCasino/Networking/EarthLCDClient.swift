@@ -75,4 +75,32 @@ struct EarthLCDClient {
         let share = totalWeight > 0 ? (alloc / totalWeight) * 100.0 : 0.0
         return (share, UInt64(accStr) ?? 0)
     }
+
+    /// Fetches the official 48-byte (96-hex) drand Quicknet BLS12-381 signature for `round`.
+    func fetchDrandQuicknetSignature(round: UInt64) async throws -> String {
+        let chainHash = "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971"
+        let endpoints = [
+            "https://api.drand.sh/\(chainHash)/public/\(round)",
+            "https://drand.cloudflare.com/\(chainHash)/public/\(round)",
+        ]
+        var lastErr: Error = URLError(.cannotFindHost)
+        for urlStr in endpoints {
+            guard let url = URL(string: urlStr) else { continue }
+            do {
+                let (data, resp) = try await session.data(from: url)
+                guard let http = resp as? HTTPURLResponse, (200 ... 299).contains(http.statusCode) else {
+                    lastErr = URLError(.badServerResponse)
+                    continue
+                }
+                if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let sig = json["signature"] as? String,
+                   sig.count == 96 {
+                    return sig
+                }
+            } catch {
+                lastErr = error
+            }
+        }
+        throw lastErr
+    }
 }

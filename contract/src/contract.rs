@@ -7,6 +7,10 @@ use cosmwasm_std::{
     Reply, Response, StdError, StdResult, SubMsg, SubMsgResult, Uint128,
 };
 
+use crate::derby::{
+    execute_enter_derby, execute_settle_derby, init_derby_race, query_current_derby,
+    query_human_derby_bets, query_recent_derby_races,
+};
 use crate::drand::{derive_uniform_u64, target_drand_round, verify_quicknet_signature};
 use crate::earth::{
     decode_shielded_address, msg_claim_caretaker, msg_deposit_to_vault, msg_mint_shielded_note,
@@ -27,7 +31,7 @@ use crate::state::{
 };
 
 const DEFAULT_BASE_PRICE_UANML: u128 = 1_000_000; // 1.000000 ANML
-const BPS_DENOM: u128 = 10_000;
+pub(crate) const BPS_DENOM: u128 = 10_000;
 const DEFAULT_ROUND_DURATION: u64 = 7 * 86_400; // 7 days
 const DEFAULT_BURN_BPS: u16 = 1_000; // 10% of Ticket #1 ANML swapped to ERTH & burned
 const DEFAULT_EXTRA_TICKET_BURN_BPS: u16 = 1_500; // 15% of doubling Ticket #2+ ANML swapped to ERTH & burned
@@ -37,7 +41,7 @@ const DEFAULT_MIN_JACKPOT_ODDS: u64 = 1_000;
 const DEFAULT_MAX_TICKETS_PER_HUMAN: u32 = 12; // Doubling up to 2048 ANML
 const MAX_LUCKY_MINI_WINNERS: usize = 5;
 
-const REPLY_BURN_SWAP: u64 = 1;
+pub(crate) const REPLY_BURN_SWAP: u64 = 1;
 const REPLY_CARETAKER_SWAP: u64 = 2;
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -201,6 +205,7 @@ fn init_v2_state(
             total_tickets_sold: 0,
         },
     )?;
+    init_derby_race(deps, env, 1, Uint128::zero())?;
 
     Ok(Response::new()
         .add_attribute("action", "init_v2_anml")
@@ -242,6 +247,36 @@ pub fn execute(
             drand_round,
             signature_hex,
         } => execute_settle_round(deps, env, drand_round, signature_hex),
+        ExecuteMsg::EnterDerby {
+            handle,
+            lane,
+            quantity,
+            payout_rho_hex,
+            payout_rcm_hex,
+            payout_ciphertext_hex,
+        } => execute_enter_derby(
+            deps,
+            env,
+            handle,
+            lane,
+            quantity.unwrap_or(1),
+            payout_rho_hex,
+            payout_rcm_hex,
+            payout_ciphertext_hex,
+        ),
+        ExecuteMsg::SettleDerby {
+            drand_round,
+            signature_hex,
+            dealer_payout_pc,
+            dealer_payout_ciphertext,
+        } => execute_settle_derby(
+            deps,
+            env,
+            drand_round,
+            signature_hex,
+            dealer_payout_pc,
+            dealer_payout_ciphertext,
+        ),
         ExecuteMsg::SetCaretakerOption { option_id } => {
             execute_set_caretaker_option(deps, info, option_id)
         }
@@ -1052,6 +1087,13 @@ pub fn query(deps: Deps<EarthCustomQuery>, env: Env, msg: QueryMsg) -> StdResult
                 .collect();
             to_json_binary(&RecentDrawsResponse { draws })
         }
+        QueryMsg::CurrentDerby {} => to_json_binary(&query_current_derby(deps)?),
+        QueryMsg::RecentDerbyRaces { limit } => {
+            to_json_binary(&query_recent_derby_races(deps, limit.unwrap_or(8))?)
+        }
+        QueryMsg::HumanDerbyBets { handle, race_id } => {
+            to_json_binary(&query_human_derby_bets(deps, &handle, race_id)?)
+        }
     }
 }
 
@@ -1252,13 +1294,13 @@ fn validate_config_values(
     Ok(())
 }
 
-fn normalize_handle(raw: &str) -> String {
+pub(crate) fn normalize_handle(raw: &str) -> String {
     raw.trim().trim_start_matches('@').to_lowercase()
 }
 
 /// Exact doubling per-ticket pricing (`2^(k-1)`):
 /// Ticket #1 = 1x (1 ANML), Ticket #2 = 2x (2 ANML), Ticket #3 = 4x (4 ANML), ...
-fn stepped_ticket_price(
+pub(crate) fn stepped_ticket_price(
     base_price_uanml: Uint128,
     ticket_index: u32,
     max_tickets: u32,
@@ -1278,7 +1320,7 @@ fn stepped_ticket_price(
     Ok((mult_bps, price))
 }
 
-fn extract_single_denom_amount(funds: &[Coin], denom: &str) -> Result<Uint128, ContractError> {
+pub(crate) fn extract_single_denom_amount(funds: &[Coin], denom: &str) -> Result<Uint128, ContractError> {
     if funds.is_empty() {
         return Ok(Uint128::zero());
     }
@@ -1302,7 +1344,7 @@ fn extract_single_denom_amount(funds: &[Coin], denom: &str) -> Result<Uint128, C
     Ok(funds[0].amount)
 }
 
-fn decode_canonical_field_hex(hex_str: &str, field: &str) -> Result<[u8; 32], ContractError> {
+pub(crate) fn decode_canonical_field_hex(hex_str: &str, field: &str) -> Result<[u8; 32], ContractError> {
     let raw = hex::decode(hex_str).map_err(|_| ContractError::InvalidFieldElement {
         field: field.to_string(),
     })?;

@@ -1,11 +1,12 @@
 import SwiftUI
 
 enum ZooTab: String, CaseIterable {
-    case salon, vault
+    case salon, games, vault
 
     var label: String {
         switch self {
-        case .salon: "Salon"
+        case .salon: "Lottery"
+        case .games: "Games"
         case .vault: "Vault"
         }
     }
@@ -13,12 +14,13 @@ enum ZooTab: String, CaseIterable {
     var icon: String {
         switch self {
         case .salon: "crown"
+        case .games: "flag.checkered"
         case .vault: "ticket"
         }
     }
 }
 
-enum ZooMenuSheet: String, Identifiable {
+enum ZooMenuDestination: String, Identifiable {
     case patronage, ledger
     var id: String { rawValue }
 }
@@ -26,7 +28,7 @@ enum ZooMenuSheet: String, Identifiable {
 struct RootTabView: View {
     @Environment(CasinoStore.self) private var store
     @State private var selectedTab: ZooTab = .salon
-    @State private var activeMenuSheet: ZooMenuSheet?
+    @State private var menuOpen: Bool = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -38,6 +40,7 @@ struct RootTabView: View {
                 Group {
                     switch selectedTab {
                     case .salon: SalonScreen()
+                    case .games: GamesScreen()
                     case .vault: VaultScreen()
                     }
                 }
@@ -49,14 +52,9 @@ struct RootTabView: View {
         .task {
             await store.refresh()
         }
-        .sheet(item: $activeMenuSheet) { destination in
-            Group {
-                switch destination {
-                case .patronage: PatronageScreen()
-                case .ledger: LedgerScreen()
-                }
-            }
-            .presentationDragIndicator(.visible)
+        .sheet(isPresented: $menuOpen) {
+            ZooMenuSheet()
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: Binding(
             get: { store.showConnectSheet },
@@ -76,13 +74,14 @@ struct RootTabView: View {
         }
     }
 
+    // Matches Earth Wallet's EarthTopBar: clean title left, borderless icons right (no circular bubble).
     private var topBar: some View {
         HStack(alignment: .center, spacing: 10) {
             Image("ZooLogo")
                 .resizable()
                 .renderingMode(.template)
                 .aspectRatio(contentMode: .fit)
-                .frame(width: 28, height: 28)
+                .frame(width: 26, height: 26)
                 .foregroundStyle(SalonTheme.goldMetallic)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -114,40 +113,28 @@ struct RootTabView: View {
                         .foregroundStyle(SalonTheme.ivory)
                         .lineLimit(1)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
                 .background(Capsule().fill(SalonTheme.obsidianElevated))
-                .overlay(Capsule().stroke(SalonTheme.gold.opacity(0.4), lineWidth: 0.7))
             }
             .buttonStyle(.plain)
 
-            Menu {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    activeMenuSheet = .patronage
-                } label: {
-                    Label("Patronage", systemImage: "heart.circle")
-                }
-
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    activeMenuSheet = .ledger
-                } label: {
-                    Label("Ledger", systemImage: "flame")
-                }
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                menuOpen = true
             } label: {
                 Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(SalonTheme.goldLight)
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(SalonTheme.obsidianElevated))
-                    .overlay(Circle().stroke(SalonTheme.gold.opacity(0.4), lineWidth: 0.7))
+                    .frame(width: 40, height: 40)
+                    .contentShape(.rect)
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Menu")
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
     }
 
     private var customTabBar: some View {
@@ -164,9 +151,8 @@ struct RootTabView: View {
                         selectedTab = tab
                     } label: {
                         VStack(spacing: 4) {
-                            Image(systemName: active ? "\(tab.icon).fill" : tab.icon)
-                                .font(.system(size: 17, weight: active ? .semibold : .regular))
-                                .symbolVariant(.none)
+                            Image(systemName: tab.icon)
+                                .font(.system(size: 18, weight: active ? .semibold : .regular))
                             Text(tab.label.uppercased())
                                 .font(SalonTheme.smallCaps(9, weight: active ? .bold : .medium))
                                 .tracking(1.3)
@@ -181,5 +167,135 @@ struct RootTabView: View {
             }
             .background(SalonTheme.obsidian.opacity(0.96))
         }
+    }
+}
+
+/// Earth-Wallet-style full menu sheet (plain rows separated by hairlines, no card bubbles).
+struct ZooMenuSheet: View {
+    @Environment(CasinoStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var route: ZooMenuDestination?
+
+    var body: some View {
+        ZStack {
+            SalonTheme.obsidianBackdrop.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                HStack {
+                    Text("MENU")
+                        .font(SalonTheme.displaySerif(20, weight: .semibold))
+                        .tracking(2.2)
+                        .foregroundStyle(SalonTheme.goldMetallic)
+                    Spacer()
+                    Button("Done") {
+                        dismiss()
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(SalonTheme.goldLight)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 14)
+
+                Rectangle()
+                    .fill(SalonTheme.obsidianHairline)
+                    .frame(height: 0.6)
+
+                ScrollView {
+                    VStack(spacing: 0) {
+                        menuRow(
+                            title: "Patronage",
+                            subtitle: String(format: "Caretaker Fund · %.1f%% share", store.caretakerSharePercent),
+                            icon: "heart.circle"
+                        ) {
+                            route = .patronage
+                        }
+
+                        hairline
+
+                        menuRow(
+                            title: "Ledger & Provably Fair",
+                            subtitle: "\(ZooFormat.erthWhole(store.ledgerStats.totalBurnedValue)) ERTH burned · Lottery math",
+                            icon: "flame"
+                        ) {
+                            route = .ledger
+                        }
+
+                        hairline
+
+                        menuRow(
+                            title: "Earth Wallet",
+                            subtitle: store.wallet?.displayHandle ?? "Connect wallet",
+                            icon: "wallet.bifold"
+                        ) {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                store.showConnectSheet = true
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                }
+
+                Text("Zoo Casino · earth-2")
+                    .font(SalonTheme.mono(11))
+                    .foregroundStyle(SalonTheme.ash)
+                    .padding(.vertical, 20)
+            }
+        }
+        .sheet(item: $route) { dest in
+            Group {
+                switch dest {
+                case .patronage: PatronageScreen()
+                case .ledger: LedgerScreen()
+                }
+            }
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(SalonTheme.obsidianHairline)
+            .frame(height: 0.6)
+            .padding(.horizontal, 16)
+    }
+
+    private func menuRow(
+        title: String,
+        subtitle: String,
+        icon: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(SalonTheme.goldLight)
+                    .frame(width: 30, height: 30)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(SalonTheme.ivory)
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(SalonTheme.stone)
+                }
+
+                Spacer()
+
+                Text("›")
+                    .font(.system(size: 20, weight: .regular))
+                    .foregroundStyle(SalonTheme.ash)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }

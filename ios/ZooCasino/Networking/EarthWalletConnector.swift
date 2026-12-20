@@ -66,6 +66,50 @@ final class EarthWalletConnector {
         return buildURL(action: "vote_caretaker", params: params)
     }
 
+    func makeSettleLotteryURL(contract: String, roundID: UInt64, drandRound: UInt64, signatureHex: String) -> URL? {
+        let nonce = UUID().uuidString.prefix(12).lowercased()
+        pendingStateNonce = nonce
+        let msg = "{\"settle_round\":{\"drand_round\":\(drandRound),\"signature_hex\":\"\(signatureHex)\"}}"
+        return buildURL(action: "execute_contract", params: [
+            "app": Self.appName,
+            "callback": Self.callbackURL,
+            "state": nonce,
+            "contract": contract,
+            "title": "Settle Lottery Round #\(roundID)",
+            "msg": msg,
+        ])
+    }
+
+    func makeEnterDerbyURL(contract: String, raceID: UInt64, handle: String, lane: UInt8, betIndex: Int, priceUanml: UInt64) -> URL? {
+        let nonce = UUID().uuidString.prefix(12).lowercased()
+        pendingStateNonce = nonce
+        return buildURL(action: "enter_derby", params: [
+            "app": Self.appName,
+            "callback": Self.callbackURL,
+            "state": nonce,
+            "contract": contract,
+            "race_id": String(raceID),
+            "handle": handle,
+            "lane": String(lane),
+            "bet_index": String(betIndex),
+            "amount_uanml": String(priceUanml),
+        ])
+    }
+
+    func makeSettleDerbyURL(contract: String, raceID: UInt64, drandRound: UInt64, signatureHex: String) -> URL? {
+        let nonce = UUID().uuidString.prefix(12).lowercased()
+        pendingStateNonce = nonce
+        let msg = "{\"settle_derby\":{\"drand_round\":\(drandRound),\"signature_hex\":\"\(signatureHex)\"}}"
+        return buildURL(action: "execute_contract", params: [
+            "app": Self.appName,
+            "callback": Self.callbackURL,
+            "state": nonce,
+            "contract": contract,
+            "title": "Settle Zoo Derby #\(raceID)",
+            "msg": msg,
+        ])
+    }
+
     @discardableResult
     func open(_ url: URL?) -> Bool {
         guard let url else { return false }
@@ -76,6 +120,7 @@ final class EarthWalletConnector {
     enum CallbackResult: Equatable {
         case connected(WalletSession)
         case ticketSubmitted(txHash: String, roundID: UInt64, ticketIndex: Int)
+        case contractExecuted(action: String, txHash: String)
         case cancelled(action: String)
         case error(message: String)
     }
@@ -127,6 +172,9 @@ final class EarthWalletConnector {
             let roundID = UInt64(params["round_id"] ?? "") ?? 0
             let ticketIndex = Int(params["ticket_index"] ?? "") ?? 1
             return .ticketSubmitted(txHash: txHash, roundID: roundID, ticketIndex: ticketIndex)
+
+        case "execute_contract", "enter_derby":
+            return .contractExecuted(action: action, txHash: params["txhash"] ?? "")
 
         default:
             return nil
