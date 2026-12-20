@@ -480,13 +480,13 @@ struct EscalatorTier: Identifiable, Equatable {
 
     var title: String {
         switch ticketIndex {
-        case 1: "Panthère"
-        case 2: "Cerf"
-        case 3: "Faucon"
+        case 1: "Panther"
+        case 2: "Stag"
+        case 3: "Falcon"
         case 4: "Lion"
-        case 5: "Griffon"
-        case 6: "Souverain"
-        default: "Impérial \(ticketIndex)"
+        case 5: "Griffin"
+        case 6: "Sovereign"
+        default: "Imperial \(ticketIndex)"
         }
     }
 
