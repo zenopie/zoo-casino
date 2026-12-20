@@ -479,15 +479,7 @@ struct EscalatorTier: Identifiable, Equatable {
     }
 
     var title: String {
-        switch ticketIndex {
-        case 1: "Panther"
-        case 2: "Stag"
-        case 3: "Falcon"
-        case 4: "Lion"
-        case 5: "Griffin"
-        case 6: "Sovereign"
-        default: "Imperial \(ticketIndex)"
-        }
+        ZooBadgeSpec.forTier(ticketIndex).name
     }
 
     var burnPercentText: String {

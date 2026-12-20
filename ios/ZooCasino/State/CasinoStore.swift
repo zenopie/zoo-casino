@@ -119,16 +119,18 @@ final class CasinoStore {
     }
 
     var maxSelectableQuantity: Int {
-        max(1, min(6, 12 - ownedCount))
+        max(1, min(4, 12 - ownedCount))
     }
 
     var clampedTicketQuantity: Int {
         min(max(1, ticketQuantity), maxSelectableQuantity)
     }
 
+    /// Shows only the next 4 upcoming badges in the ticket shop (slides forward as you unlock).
     var escalatorTiers: [EscalatorTier] {
-        let count = max(6, min(12, nextTicketIndex + 5))
-        return (1 ... count).map { idx in
+        let start = ownedCount >= 12 ? 9 : nextTicketIndex
+        let end = min(12, start + 3)
+        return (start ... end).map { idx in
             let (multBps, price) = ZooFormat.steppedTier(basePriceUanml: basePriceUanml, ticketIndex: idx)
             let burnBps = idx <= 1 ? 0 : 1_000
             let burn = (price * UInt64(burnBps)) / 10_000
@@ -139,7 +141,7 @@ final class CasinoStore {
                 burnBps: burnBps,
                 burnUanml: burn,
                 owned: idx <= ownedCount,
-                isNextToBuy: idx == nextTicketIndex
+                isNextToBuy: idx == nextTicketIndex && idx > ownedCount
             )
         }
     }

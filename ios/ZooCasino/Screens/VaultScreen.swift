@@ -13,7 +13,6 @@ struct VaultScreen: View {
                     .foregroundStyle(SalonTheme.goldMetallic)
 
                 badgeShowcasePair
-                badgeTiersGrid
                 activeTicketsSection
                 pastDrawsSection
                 Spacer(minLength: 28)
@@ -115,70 +114,6 @@ struct VaultScreen: View {
                 )
         )
         .shadow(color: unlocked && isHeroBaize ? spec.glowColor.opacity(0.42) : .clear, radius: 14, y: 6)
-    }
-
-    // MARK: - Escalating Badge Collection (Tiers I - VI)
-
-    private var badgeTiersGrid: some View {
-        let highest = store.highestUnlockedBadgeTier
-        let cols = [
-            GridItem(.flexible(), spacing: 10),
-            GridItem(.flexible(), spacing: 10),
-            GridItem(.flexible(), spacing: 10),
-        ]
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("BADGE TIERS")
-                    .font(SalonTheme.smallCaps(10, weight: .semibold))
-                    .tracking(2.0)
-                    .foregroundStyle(SalonTheme.gold)
-                Spacer()
-                Text("\(min(6, highest)) / 6 UNLOCKED")
-                    .font(SalonTheme.tabular(10.5, weight: .semibold))
-                    .foregroundStyle(SalonTheme.stone)
-            }
-
-            LazyVGrid(columns: cols, spacing: 10) {
-                ForEach(1 ... 6, id: \.self) { tier in
-                    let spec = ZooBadgeSpec.forTier(tier)
-                    let unlocked = tier <= highest
-                    let isCurrentHighest = tier == highest
-                    let (_, price) = ZooFormat.steppedTier(basePriceUanml: store.basePriceUanml, ticketIndex: tier)
-
-                    VStack(spacing: 8) {
-                        MenagerieCrest(tier: tier, size: 50, unlocked: unlocked)
-                            .padding(.top, 4)
-
-                        VStack(spacing: 2) {
-                            Text(spec.name.uppercased())
-                                .font(SalonTheme.smallCaps(9.5, weight: .bold))
-                                .tracking(1.1)
-                                .foregroundStyle(unlocked ? SalonTheme.ivory : SalonTheme.ash)
-                            Text(price == 0 ? "FREE" : "\(ZooFormat.anml(price)) ANML")
-                                .font(SalonTheme.tabular(10, weight: .medium))
-                                .foregroundStyle(unlocked ? spec.accentColor : SalonTheme.ash.opacity(0.8))
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .padding(.horizontal, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(isCurrentHighest ? SalonTheme.obsidianElevated : SalonTheme.obsidianSurface)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(
-                                isCurrentHighest
-                                    ? spec.accentColor.opacity(0.75)
-                                    : (unlocked ? spec.accentColor.opacity(0.28) : SalonTheme.obsidianHairline),
-                                lineWidth: isCurrentHighest ? 1.2 : 0.7
-                            )
-                    )
-                }
-            }
-        }
     }
 
     private var activeTicketsSection: some View {

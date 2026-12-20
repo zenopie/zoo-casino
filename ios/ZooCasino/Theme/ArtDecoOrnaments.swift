@@ -94,10 +94,10 @@ struct ZooBadgeSpec {
     let hasCrownPip: Bool
 
     static func forTier(_ tier: Int) -> ZooBadgeSpec {
-        let clamped = max(1, tier)
+        let clamped = max(1, min(12, tier))
         switch clamped {
         case 1:
-            // Tier I — Panther: Brushed Slate & Deep Emerald
+            // I — Panther: Emerald Slate (FREE)
             return ZooBadgeSpec(
                 tier: 1,
                 name: "Panther",
@@ -106,7 +106,7 @@ struct ZooBadgeSpec {
                 rimColors: [Color(hex: 0x62C39F), Color(hex: 0x3D9E7C), Color(hex: 0x1E5E48)],
                 coreColors: [Color(hex: 0x122620), Color(hex: 0x0A1612)],
                 accentColor: Color(hex: 0x6EE0B8),
-                glowColor: Color(hex: 0x3D9E7C).opacity(0.28),
+                glowColor: Color(hex: 0x3D9E7C).opacity(0.24),
                 symbol: "pawprint.fill",
                 hasSunburst: false,
                 hasStarburst: false,
@@ -114,102 +114,187 @@ struct ZooBadgeSpec {
                 hasCrownPip: false
             )
         case 2:
-            // Tier II — Stag: Burnished Bronze & Antique Copper
+            // II — Viper: Brushed Copper (1 ANML)
             return ZooBadgeSpec(
                 tier: 2,
-                name: "Stag",
-                metalLabel: "BURNISHED BRONZE",
+                name: "Viper",
+                metalLabel: "BRUSHED COPPER",
                 roman: "II",
-                rimColors: [Color(hex: 0xE7B88E), Color(hex: 0xC48453), Color(hex: 0x7A4B2A)],
-                coreColors: [Color(hex: 0x241710), Color(hex: 0x130B08)],
-                accentColor: Color(hex: 0xF0C7A0),
-                glowColor: Color(hex: 0xC48453).opacity(0.32),
-                symbol: "shield.fill",
+                rimColors: [Color(hex: 0xE6AD8B), Color(hex: 0xB86F48), Color(hex: 0x6E3B21)],
+                coreColors: [Color(hex: 0x22140E), Color(hex: 0x120A07)],
+                accentColor: Color(hex: 0xF2BEA0),
+                glowColor: Color(hex: 0xB86F48).opacity(0.28),
+                symbol: "bolt.fill",
                 hasSunburst: false,
                 hasStarburst: false,
                 hasJewelPips: false,
                 hasCrownPip: false
             )
         case 3:
-            // Tier III — Falcon: Sterling Platinum & Midnight Sapphire
+            // III — Stag: Burnished Bronze (2 ANML)
             return ZooBadgeSpec(
                 tier: 3,
+                name: "Stag",
+                metalLabel: "BURNISHED BRONZE",
+                roman: "III",
+                rimColors: [Color(hex: 0xF0C896), Color(hex: 0xC68B4B), Color(hex: 0x7A5024)],
+                coreColors: [Color(hex: 0x261A0E), Color(hex: 0x140D07)],
+                accentColor: Color(hex: 0xF7D7AE),
+                glowColor: Color(hex: 0xC68B4B).opacity(0.32),
+                symbol: "shield.fill",
+                hasSunburst: false,
+                hasStarburst: false,
+                hasJewelPips: false,
+                hasCrownPip: false
+            )
+        case 4:
+            // IV — Wolf: Moonstone Steel (4 ANML)
+            return ZooBadgeSpec(
+                tier: 4,
+                name: "Wolf",
+                metalLabel: "MOONSTONE STEEL",
+                roman: "IV",
+                rimColors: [Color(hex: 0xE4ECF5), Color(hex: 0x99AABF), Color(hex: 0x526073)],
+                coreColors: [Color(hex: 0x171E2B), Color(hex: 0x0C1018)],
+                accentColor: Color(hex: 0xD8E4F2),
+                glowColor: Color(hex: 0x8BA3C2).opacity(0.34),
+                symbol: "moon.stars.fill",
+                hasSunburst: false,
+                hasStarburst: false,
+                hasJewelPips: false,
+                hasCrownPip: false
+            )
+        case 5:
+            // V — Falcon: Sterling Sapphire (8 ANML)
+            return ZooBadgeSpec(
+                tier: 5,
                 name: "Falcon",
                 metalLabel: "STERLING SAPPHIRE",
-                roman: "III",
-                rimColors: [Color(hex: 0xEEF4FF), Color(hex: 0xA8BBD6), Color(hex: 0x5B6E8A)],
-                coreColors: [Color(hex: 0x152542), Color(hex: 0x0B1426)],
-                accentColor: Color(hex: 0xDCE9FF),
-                glowColor: Color(hex: 0x5C8CE6).opacity(0.38),
+                roman: "V",
+                rimColors: [Color(hex: 0xEEF4FF), Color(hex: 0x8BB2E8), Color(hex: 0x3D6299)],
+                coreColors: [Color(hex: 0x12264A), Color(hex: 0x091326)],
+                accentColor: Color(hex: 0xCFE3FF),
+                glowColor: Color(hex: 0x548CE6).opacity(0.4),
                 symbol: "bird.fill",
                 hasSunburst: true,
                 hasStarburst: false,
                 hasJewelPips: false,
                 hasCrownPip: false
             )
-        case 4:
-            // Tier IV — Lion: 24K Champagne Gold & Royal Emerald
+        case 6:
+            // VI — Owl: Imperial Jade (16 ANML)
             return ZooBadgeSpec(
-                tier: 4,
+                tier: 6,
+                name: "Owl",
+                metalLabel: "IMPERIAL JADE",
+                roman: "VI",
+                rimColors: [Color(hex: 0xD4FFF0), Color(hex: 0x4EC9A4), Color(hex: 0x1D7A62)],
+                coreColors: [Color(hex: 0x0D332B), Color(hex: 0x071C17)],
+                accentColor: Color(hex: 0xA8FFE2),
+                glowColor: Color(hex: 0x3BD1A4).opacity(0.42),
+                symbol: "eye.fill",
+                hasSunburst: true,
+                hasStarburst: false,
+                hasJewelPips: false,
+                hasCrownPip: false
+            )
+        case 7:
+            // VII — Tiger: 18K Amber Gold (32 ANML)
+            return ZooBadgeSpec(
+                tier: 7,
+                name: "Tiger",
+                metalLabel: "18K AMBER GOLD",
+                roman: "VII",
+                rimColors: [Color(hex: 0xFFE8B0), Color(hex: 0xE09C3B), Color(hex: 0x8C5614)],
+                coreColors: [Color(hex: 0x331E09), Color(hex: 0x1A0F05)],
+                accentColor: Color(hex: 0xFFD984),
+                glowColor: Color(hex: 0xE69A32).opacity(0.45),
+                symbol: "flame.fill",
+                hasSunburst: true,
+                hasStarburst: false,
+                hasJewelPips: true,
+                hasCrownPip: false
+            )
+        case 8:
+            // VIII — Lion: 24K Champagne Gold & Emerald (64 ANML)
+            return ZooBadgeSpec(
+                tier: 8,
                 name: "Lion",
                 metalLabel: "24K CHAMPAGNE GOLD",
-                roman: "IV",
-                rimColors: [Color(hex: 0xFFF3CC), Color(hex: 0xDFB65E), Color(hex: 0x8F6824)],
-                coreColors: [Color(hex: 0x173D31), Color(hex: 0x0A1F19)],
-                accentColor: Color(hex: 0xFFE9A8),
-                glowColor: Color(hex: 0xDFB65E).opacity(0.45),
+                roman: "VIII",
+                rimColors: [Color(hex: 0xFFF5D1), Color(hex: 0xE3B958), Color(hex: 0x91691E)],
+                coreColors: [Color(hex: 0x173F32), Color(hex: 0x091F18)],
+                accentColor: Color(hex: 0xFFECA8),
+                glowColor: Color(hex: 0xE3B958).opacity(0.48),
                 symbol: "crown.fill",
                 hasSunburst: true,
                 hasStarburst: false,
                 hasJewelPips: true,
                 hasCrownPip: false
             )
-        case 5:
-            // Tier V — Griffin: Rose Gold & Imperial Ruby
+        case 9:
+            // IX — Eagle: Rose Gold & Imperial Ruby (128 ANML)
             return ZooBadgeSpec(
-                tier: 5,
-                name: "Griffin",
+                tier: 9,
+                name: "Eagle",
                 metalLabel: "IMPERIAL RUBY",
-                roman: "V",
-                rimColors: [Color(hex: 0xFFD9C2), Color(hex: 0xE28E6E), Color(hex: 0x8C3D34)],
-                coreColors: [Color(hex: 0x4D131E), Color(hex: 0x22070D)],
-                accentColor: Color(hex: 0xFFCFB3),
-                glowColor: Color(hex: 0xC9384D).opacity(0.5),
-                symbol: "flame.fill",
+                roman: "IX",
+                rimColors: [Color(hex: 0xFFDFCC), Color(hex: 0xE38B6B), Color(hex: 0x8E3436)],
+                coreColors: [Color(hex: 0x521220), Color(hex: 0x24070D)],
+                accentColor: Color(hex: 0xFFD0B8),
+                glowColor: Color(hex: 0xD1364E).opacity(0.52),
+                symbol: "star.fill",
                 hasSunburst: true,
                 hasStarburst: true,
                 hasJewelPips: true,
                 hasCrownPip: true
             )
-        case 6:
-            // Tier VI — Sovereign: Diamond Prism, 24K Gold & Royal Amethyst
+        case 10:
+            // X — Gorilla: Solar Gold & Scarlet (256 ANML)
             return ZooBadgeSpec(
-                tier: 6,
-                name: "Sovereign",
-                metalLabel: "SOVEREIGN PRISM",
-                roman: "VI",
-                rimColors: [Color(hex: 0xFFFFFF), Color(hex: 0xF4DC9B), Color(hex: 0x9C75E0), Color(hex: 0x5CE0B8)],
-                coreColors: [Color(hex: 0x271946), Color(hex: 0x0D1B22)],
-                accentColor: Color(hex: 0xFFF8E1),
-                glowColor: Color(hex: 0xB38BFF).opacity(0.55),
-                symbol: "diamond.fill",
+                tier: 10,
+                name: "Gorilla",
+                metalLabel: "SOLAR SCARLET",
+                roman: "X",
+                rimColors: [Color(hex: 0xFFF2B8), Color(hex: 0xFF8C3B), Color(hex: 0xB82925)],
+                coreColors: [Color(hex: 0x4A1809), Color(hex: 0x210904)],
+                accentColor: Color(hex: 0xFFE29E),
+                glowColor: Color(hex: 0xFF6B2B).opacity(0.56),
+                symbol: "sun.max.fill",
+                hasSunburst: true,
+                hasStarburst: true,
+                hasJewelPips: true,
+                hasCrownPip: true
+            )
+        case 11:
+            // XI — Orca: Obsidian Amethyst & Platinum (512 ANML)
+            return ZooBadgeSpec(
+                tier: 11,
+                name: "Orca",
+                metalLabel: "OBSIDIAN AMETHYST",
+                roman: "XI",
+                rimColors: [Color(hex: 0xF4E8FF), Color(hex: 0xB07CFF), Color(hex: 0x5A2EA6)],
+                coreColors: [Color(hex: 0x29124D), Color(hex: 0x110724)],
+                accentColor: Color(hex: 0xE5CCFF),
+                glowColor: Color(hex: 0x9F66FF).opacity(0.58),
+                symbol: "sparkles",
                 hasSunburst: true,
                 hasStarburst: true,
                 hasJewelPips: true,
                 hasCrownPip: true
             )
         default:
-            // Tier VII+ — Imperial: Celestial Diamond & Crown
+            // XII — Sovereign: Diamond Prism (1,024 ANML — Highest Badge)
             return ZooBadgeSpec(
-                tier: clamped,
-                name: "Imperial \(clamped)",
-                metalLabel: "CELESTIAL IMPERIAL",
-                roman: Self.romanNumeral(for: clamped),
-                rimColors: [Color(hex: 0xFFFFFF), Color(hex: 0xFFE699), Color(hex: 0x7AE8D2), Color(hex: 0xC69EFF)],
-                coreColors: [Color(hex: 0x1E1638), Color(hex: 0x09161D)],
-                accentColor: Color(hex: 0xFFFFFF),
-                glowColor: Color(hex: 0xF2D48A).opacity(0.65),
-                symbol: "sparkles",
+                tier: 12,
+                name: "Sovereign",
+                metalLabel: "SOVEREIGN PRISM",
+                roman: "XII",
+                rimColors: [Color(hex: 0xFFFFFF), Color(hex: 0xF7DF99), Color(hex: 0x72E8C8), Color(hex: 0xB68CFF)],
+                coreColors: [Color(hex: 0x261B47), Color(hex: 0x0B1E21)],
+                accentColor: Color(hex: 0xFFFDF2),
+                glowColor: Color(hex: 0xE8C87A).opacity(0.65),
+                symbol: "diamond.fill",
                 hasSunburst: true,
                 hasStarburst: true,
                 hasJewelPips: true,
@@ -262,39 +347,40 @@ struct MenagerieCrest: View {
 
         ZStack {
             // Soft outer aura for higher unlocked tiers
-            if unlocked && tier >= 3 {
+            if unlocked && tier >= 4 {
                 Circle()
                     .fill(spec.glowColor)
-                    .frame(width: size * 1.05, height: size * 1.05)
-                    .blur(radius: size * (tier >= 5 ? 0.22 : 0.16))
+                    .frame(width: size * 1.06, height: size * 1.06)
+                    .blur(radius: size * (tier >= 9 ? 0.24 : 0.16))
             }
 
-            // Tier V+: Ornate outer starburst halo behind the medallion
+            // Tier IX+: Ornate outer starburst halo behind the medallion (8 -> 10 -> 12 points)
             if spec.hasStarburst {
-                StarburstBadgeShape(points: tier >= 6 ? 12 : 8, innerRatio: 0.76)
-                    .fill(rimGradient.opacity(unlocked ? 0.35 : 0.14))
+                let pts = tier >= 12 ? 12 : (tier >= 10 ? 10 : 8)
+                StarburstBadgeShape(points: pts, innerRatio: tier >= 12 ? 0.72 : 0.76)
+                    .fill(rimGradient.opacity(unlocked ? 0.36 : 0.14))
                     .frame(width: size, height: size)
-                StarburstBadgeShape(points: tier >= 6 ? 12 : 8, innerRatio: 0.76)
-                    .stroke(rimGradient.opacity(unlocked ? 0.92 : 0.3), lineWidth: max(0.7, size * 0.025))
+                StarburstBadgeShape(points: pts, innerRatio: tier >= 12 ? 0.72 : 0.76)
+                    .stroke(rimGradient.opacity(unlocked ? 0.94 : 0.3), lineWidth: max(0.7, size * 0.025))
                     .frame(width: size, height: size)
             }
 
-            // Main faceted badge body (octagon -> scalloped medallion -> prism seal)
+            // Main faceted badge body
             OctagonShape()
                 .fill(coreGradient)
                 .frame(width: medalSize, height: medalSize)
 
-            // Tier III+: Engraved radial sunburst rays inside the enamel
+            // Tier V+: Engraved radial sunburst rays inside the enamel
             if spec.hasSunburst && unlocked {
-                SunburstRaysShape(rays: tier >= 5 ? 16 : 12)
-                    .stroke(spec.accentColor.opacity(tier >= 5 ? 0.26 : 0.18), lineWidth: max(0.5, size * 0.015))
+                SunburstRaysShape(rays: tier >= 9 ? 16 : 12)
+                    .stroke(spec.accentColor.opacity(tier >= 9 ? 0.28 : 0.18), lineWidth: max(0.5, size * 0.015))
                     .frame(width: medalSize * 0.84, height: medalSize * 0.84)
                     .clipShape(OctagonShape())
             }
 
             // Outer metallic bezel
             OctagonShape()
-                .stroke(rimGradient, lineWidth: max(1.1, size * (tier >= 4 ? 0.055 : 0.042)))
+                .stroke(rimGradient, lineWidth: max(1.1, size * (tier >= 8 ? 0.056 : 0.042)))
                 .frame(width: medalSize, height: medalSize)
 
             // Inner hairline inlay
@@ -303,9 +389,9 @@ struct MenagerieCrest: View {
                 .stroke(rimGradient.opacity(unlocked ? 0.55 : 0.22), lineWidth: max(0.5, size * 0.018))
                 .frame(width: medalSize, height: medalSize)
 
-            // Tier II+: Cardinal corner studs / Tier IV+: 8 jewel pips around bezel
+            // Tier II+: Cardinal corner studs / Tier VII+: 8 jewel pips around bezel
             if unlocked && tier >= 2 && size >= 34 {
-                let pipCount = spec.hasJewelPips ? 8 : 4
+                let pipCount = spec.hasJewelPips ? 8 : (tier >= 3 ? 4 : 2)
                 ForEach(0 ..< pipCount, id: \.self) { idx in
                     let angle = (Double(idx) / Double(pipCount)) * 2.0 * .pi - .pi / 2.0
                     let radius = medalSize * 0.435
