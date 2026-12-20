@@ -1,80 +1,257 @@
 import SwiftUI
 
-enum ZooGameKind: String, CaseIterable {
+enum ZooGameKind: String, CaseIterable, Identifiable {
     case lottery, derby
+    var id: String { rawValue }
 
-    var label: String {
+    var title: String {
         switch self {
         case .lottery: "Weekly Lottery"
         case .derby: "Zoo Derby"
         }
     }
 
+    var subtitle: String {
+        switch self {
+        case .lottery: "Caretaker-boosted rollover jackpot · 1 ANML 2× ladder"
+        case .derby: "15-min 6-runner parimutuel race · 0.25 ANML 2× ladder"
+        }
+    }
+
     var icon: String {
         switch self {
-        case .lottery: "crown"
+        case .lottery: "crown.fill"
         case .derby: "flag.checkered"
         }
     }
 }
 
-/// Games Hub — hosts both the Weekly Lottery and Zoo Derby under a single Games tab.
+/// Games Lobby — clean list of Zoo Casino games (Weekly Lottery, Zoo Derby, and future games).
 struct GamesScreen: View {
-    @State private var selectedGame: ZooGameKind = .lottery
+    @Environment(CasinoStore.self) private var store
+    @State private var activeGame: ZooGameKind? = nil
 
     var body: some View {
-        VStack(spacing: 0) {
-            gameSwitcher
-                .padding(.horizontal, 20)
-                .padding(.top, 4)
-                .padding(.bottom, 10)
+        if let game = activeGame {
+            VStack(spacing: 0) {
+                // Compact back rail under the persistent top bar
+                HStack(spacing: 8) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            activeGame = nil
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("GAMES")
+                                .font(SalonTheme.smallCaps(10, weight: .bold))
+                                .tracking(1.4)
+                        }
+                        .foregroundStyle(SalonTheme.goldLight)
+                        .padding(.vertical, 6)
+                        .padding(.trailing, 10)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
 
-            Group {
-                switch selectedGame {
-                case .lottery:
-                    SalonScreen()
-                case .derby:
-                    ZooDerbyView()
+                    Spacer()
+
+                    Text(game.title.uppercased())
+                        .font(SalonTheme.smallCaps(10, weight: .semibold))
+                        .tracking(1.6)
+                        .foregroundStyle(SalonTheme.stone)
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 6)
+
+                Group {
+                    switch game {
+                    case .lottery:
+                        SalonScreen()
+                    case .derby:
+                        ZooDerbyView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            gamesLobbyList
         }
     }
 
-    private var gameSwitcher: some View {
-        HStack(spacing: 6) {
-            ForEach(ZooGameKind.allCases, id: \.self) { game in
-                let active = selectedGame == game
+    private var gamesLobbyList: some View {
+        let round = store.currentRound
+        let roundCd = ZooFormat.countdown(until: round.ends_at, now: store.nowUnix)
+        let race = store.currentDerby
+        let raceCd = ZooFormat.countdown(until: race.ends_at, now: store.nowUnix)
+
+        return ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("GAMES")
+                    .font(SalonTheme.displaySerif(22, weight: .semibold))
+                    .tracking(2.4)
+                    .foregroundStyle(SalonTheme.goldMetallic)
+
+                // 1. Weekly Lottery Card
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     withAnimation(.easeInOut(duration: 0.18)) {
-                        selectedGame = game
+                        activeGame = .lottery
                     }
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: game.icon)
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(game.label.uppercased())
-                            .font(SalonTheme.smallCaps(10, weight: active ? .bold : .medium))
-                            .tracking(1.3)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(SalonTheme.baizeGradient)
+                        BaizeWeaveOverlay()
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        ArtDecoFrame(cornerInset: 10, borderOpacity: 0.5)
+                            .padding(6)
+
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack(alignment: .center) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "crown.fill")
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(SalonTheme.goldLight)
+                                    Text("WEEKLY LOTTERY")
+                                        .font(SalonTheme.smallCaps(11, weight: .bold))
+                                        .tracking(1.8)
+                                        .foregroundStyle(SalonTheme.goldLight)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(SalonTheme.gold.opacity(0.8))
+                            }
+
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(ZooFormat.erthWhole(round.grandJackpotValue))
+                                    .font(SalonTheme.displaySerif(34, weight: .medium))
+                                    .foregroundStyle(SalonTheme.goldMetallic)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                Text("ERTH")
+                                    .font(SalonTheme.displaySerif(15, weight: .regular))
+                                    .foregroundStyle(SalonTheme.gold.opacity(0.85))
+                            }
+
+                            SalonDivider()
+
+                            HStack {
+                                Text("ROUND \(round.round_id) · \(round.total_tickets) TICKETS")
+                                    .font(SalonTheme.mono(10.5))
+                                    .foregroundStyle(SalonTheme.stone)
+                                Spacer()
+                                Text(
+                                    store.isLotteryReadyToSettle
+                                        ? "READY TO SETTLE"
+                                        : String(format: "%dd %02dh %02dm", roundCd.days, roundCd.hours, roundCd.minutes)
+                                )
+                                .font(SalonTheme.mono(11, weight: .semibold))
+                                .foregroundStyle(store.isLotteryReadyToSettle ? SalonTheme.emeraldAccent : SalonTheme.ivory)
+                            }
+                        }
+                        .padding(18)
                     }
-                    .foregroundStyle(active ? SalonTheme.obsidian : SalonTheme.stone)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
+                }
+                .buttonStyle(.plain)
+
+                // 2. Zoo Derby Card (Distinct Racetrack Slate & Brass Style)
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        activeGame = .derby
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .center) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "flag.checkered")
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(SalonTheme.goldLight)
+                                Text("ZOO DERBY")
+                                    .font(SalonTheme.smallCaps(11, weight: .bold))
+                                    .tracking(1.8)
+                                    .foregroundStyle(SalonTheme.goldLight)
+                            }
+                            Spacer()
+                            Text("15M · 6 RUNNERS")
+                                .font(SalonTheme.smallCaps(8.5, weight: .semibold))
+                                .tracking(1.2)
+                                .foregroundStyle(SalonTheme.stone)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(SalonTheme.obsidian, in: Capsule())
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(SalonTheme.gold.opacity(0.8))
+                        }
+
+                        // Silk color bar preview
+                        HStack(spacing: 6) {
+                            ForEach(0 ..< 6, id: \.self) { idx in
+                                RoundedRectangle(cornerRadius: 4)
+                                    .fill(ZooDerbyView.silkColor(for: UInt8(idx)))
+                                    .frame(height: 6)
+                            }
+                        }
+
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(ZooFormat.erth(race.totalPoolValue))
+                                .font(SalonTheme.mono(28, weight: .bold))
+                                .foregroundStyle(SalonTheme.ivory)
+                            Text("ANML POOL")
+                                .font(SalonTheme.smallCaps(10, weight: .semibold))
+                                .tracking(1.4)
+                                .foregroundStyle(SalonTheme.gold)
+                        }
+
+                        Rectangle()
+                            .fill(SalonTheme.obsidianHairline)
+                            .frame(height: 0.7)
+
+                        HStack {
+                            Text("RACE \(String(format: "%02d", race.race_id)) · 0.25 ANML BASE")
+                                .font(SalonTheme.mono(10.5))
+                                .foregroundStyle(SalonTheme.stone)
+                            Spacer()
+                            Text(
+                                store.isDerbyReadyToSettle
+                                    ? "READY TO SETTLE"
+                                    : store.isDerbyInLockdown
+                                        ? "AT THE POST"
+                                        : String(format: "%02d:%02d", raceCd.minutes + raceCd.hours * 60, raceCd.seconds)
+                            )
+                            .font(SalonTheme.mono(11, weight: .semibold))
+                            .foregroundStyle(
+                                store.isDerbyReadyToSettle
+                                    ? SalonTheme.emeraldAccent
+                                    : store.isDerbyInLockdown
+                                        ? SalonTheme.oxbloodBright
+                                        : SalonTheme.ivory
+                            )
+                        }
+                    }
+                    .padding(18)
                     .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(active ? AnyShapeStyle(SalonTheme.goldMetallic) : AnyShapeStyle(Color.clear))
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(red: 0.08, green: 0.08, blue: 0.09))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(SalonTheme.gold.opacity(0.5), lineWidth: 0.9)
                     )
                 }
                 .buttonStyle(.plain)
+
+                Spacer(minLength: 28)
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
-        .padding(4)
-        .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(SalonTheme.obsidianHairline, lineWidth: 0.8)
-        )
+        .refreshable { await store.refresh() }
     }
 }
 
@@ -84,7 +261,7 @@ struct ZooDerbyView: View {
     @Environment(CasinoStore.self) private var store
 
     // Distinct luxury jockey silk colors per post position (1..6).
-    private func silkColor(for lane: UInt8) -> Color {
+    static func silkColor(for lane: UInt8) -> Color {
         switch lane {
         case 0: Color(red: 0.78, green: 0.22, blue: 0.24) // Crimson
         case 1: Color(red: 0.18, green: 0.56, blue: 0.42) // Turf Emerald
@@ -154,7 +331,6 @@ struct ZooDerbyView: View {
             : 0
 
         return VStack(spacing: 0) {
-            // Top brass rail header
             HStack {
                 HStack(spacing: 6) {
                     Circle()
@@ -197,7 +373,6 @@ struct ZooDerbyView: View {
                 .fill(SalonTheme.gold.opacity(0.45))
                 .frame(height: 1)
 
-            // Digital Tote Readout Columns
             HStack(spacing: 0) {
                 toteCell(
                     label: "WIN POOL",
@@ -295,7 +470,7 @@ struct ZooDerbyView: View {
             VStack(spacing: 0) {
                 ForEach(race.lanes) { lane in
                     let selected = store.selectedDerbyLane == lane.lane
-                    let silk = silkColor(for: lane.lane)
+                    let silk = Self.silkColor(for: lane.lane)
                     let share = race.totalPoolValue > 0 ? Double(lane.poolValue) / Double(total) : 0.0
                     let myCount = store.myDerbyBets.filter { $0.lane == lane.lane }.count
 
@@ -305,7 +480,6 @@ struct ZooDerbyView: View {
                         store.selectedDerbyLane = lane.lane
                     } label: {
                         HStack(spacing: 12) {
-                            // Post Position Silk Badge
                             ZStack {
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                                     .fill(silk)
@@ -315,7 +489,6 @@ struct ZooDerbyView: View {
                                     .foregroundStyle(lane.lane == 5 ? SalonTheme.obsidian : Color.white)
                             }
 
-                            // Runner Name & Turf Track Rail
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack(spacing: 6) {
                                     Text(lane.name.uppercased())
@@ -336,23 +509,18 @@ struct ZooDerbyView: View {
                                         .foregroundStyle(SalonTheme.stone)
                                 }
 
-                                // Track lane with runner marker + finish post
                                 GeometryReader { geo in
                                     let runnerX = max(12, min(geo.size.width - 14, 12 + (geo.size.width - 26) * share))
                                     ZStack(alignment: .leading) {
-                                        // Turf rail
                                         RoundedRectangle(cornerRadius: 3)
                                             .fill(Color(red: 0.07, green: 0.14, blue: 0.10))
-                                        // Backing fill
                                         RoundedRectangle(cornerRadius: 3)
                                             .fill(silk.opacity(0.55))
                                             .frame(width: runnerX)
-                                        // Checkered finish post on right
                                         Rectangle()
                                             .fill(SalonTheme.ivory.opacity(0.5))
                                             .frame(width: 2)
                                             .offset(x: geo.size.width - 4)
-                                        // Runner silk dot
                                         Circle()
                                             .fill(silk)
                                             .overlay(Circle().stroke(Color.white.opacity(0.8), lineWidth: 1))
@@ -363,7 +531,6 @@ struct ZooDerbyView: View {
                                 .frame(height: 8)
                             }
 
-                            // Live Parimutuel Odds
                             Text(race.multiplierText(for: lane))
                                 .font(SalonTheme.mono(12.5, weight: .bold))
                                 .foregroundStyle(selected ? SalonTheme.goldLight : SalonTheme.emeraldAccent)
@@ -458,7 +625,7 @@ struct ZooDerbyView: View {
                 HStack(spacing: 10) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 5)
-                            .fill(silkColor(for: winIdx))
+                            .fill(Self.silkColor(for: winIdx))
                             .frame(width: 22, height: 22)
                         Text("\(winIdx + 1)")
                             .font(SalonTheme.mono(11, weight: .bold))
