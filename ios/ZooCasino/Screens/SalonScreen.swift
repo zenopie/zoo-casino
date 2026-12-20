@@ -15,6 +15,7 @@ struct SalonScreen: View {
                 }
                 grandJackpotCard
                 roundMetricsStrip
+                weeklyPrizesCard
                 escalatorSection
                 acquireTicketPanel
                 Spacer(minLength: 28)
@@ -181,6 +182,72 @@ struct SalonScreen: View {
         .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
+                .stroke(SalonTheme.obsidianHairline, lineWidth: 0.8)
+        )
+    }
+
+    // MARK: - Guaranteed Weekly Prizes (Main + Lucky Mini Winners)
+
+    private var weeklyPrizesCard: some View {
+        let pool = store.currentRound.guaranteedPoolValue
+        let tickets = store.currentRound.total_tickets
+        let miniCount = min(5, max(0, Int(tickets > 0 ? tickets - 1 : 5)))
+        let mainShare = miniCount == 0 ? pool : (pool * 60) / 100
+        let miniTotal = miniCount == 0 ? 0 : (pool * 40) / 100
+        let perMini = miniCount > 0 ? miniTotal / UInt64(miniCount) : 0
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("GUARANTEED WEEKLY PRIZES")
+                    .font(SalonTheme.smallCaps(9.5, weight: .semibold))
+                    .tracking(1.8)
+                    .foregroundStyle(SalonTheme.gold)
+                Spacer()
+                Text("EVERY ROUND")
+                    .font(SalonTheme.smallCaps(8.5, weight: .bold))
+                    .tracking(1.2)
+                    .foregroundStyle(SalonTheme.emeraldAccent)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(SalonTheme.emeraldAccent.opacity(0.14), in: Capsule())
+            }
+
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("MAIN WINNER · 60%")
+                        .font(SalonTheme.smallCaps(8.5, weight: .semibold))
+                        .tracking(1.2)
+                        .foregroundStyle(SalonTheme.ash)
+                    Text("\(ZooFormat.erthWhole(mainShare)) ERTH")
+                        .font(SalonTheme.tabular(15, weight: .semibold))
+                        .foregroundStyle(SalonTheme.goldLight)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Rectangle()
+                    .fill(SalonTheme.obsidianHairline)
+                    .frame(width: 0.8, height: 32)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(max(1, miniCount)) MINI WINNERS · 40%")
+                        .font(SalonTheme.smallCaps(8.5, weight: .semibold))
+                        .tracking(1.2)
+                        .foregroundStyle(SalonTheme.ash)
+                    Text("\(ZooFormat.erthWhole(perMini)) ERTH ea")
+                        .font(SalonTheme.tabular(15, weight: .semibold))
+                        .foregroundStyle(SalonTheme.ivory)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(14)
+        .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
                 .stroke(SalonTheme.obsidianHairline, lineWidth: 0.8)
         )
     }
