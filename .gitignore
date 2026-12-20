@@ -1,0 +1,7 @@
+contract/target/
+ios/build/
+*.xcarchive
+*.ipa
+.DS_Store
+.env
+.env.*

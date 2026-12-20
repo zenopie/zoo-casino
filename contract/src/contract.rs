@@ -1,0 +1,1825 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+#[cfg(not(feature = "library"))]
+use cosmwasm_std::entry_point;
+use cosmwasm_std::{
+    from_json, to_json_binary, Binary, Coin, CosmosMsg, Deps, DepsMut, Env, MessageInfo, Order,
+    Reply, Response, StdError, StdResult, SubMsg, SubMsgResult, Uint128,
+};
+
+use crate::drand::{derive_uniform_u64, target_drand_round, verify_quicknet_signature};
+use crate::earth::{
+    decode_shielded_address, msg_claim_caretaker, msg_deposit_to_vault, msg_mint_shielded_note,
+    msg_swap_vault, query_caretaker_option, query_handle, query_registration_count,
+    query_vault_deposit, verify_app_membership, EarthCustomMsg, EarthCustomQuery,
+    SwapVaultReplyData,
+};
+use crate::error::ContractError;
+use crate::msg::{
+    ConfigResponse, ExecuteMsg, HumanTicketsResponse, InstantiateMsg, LedgerStatsResponse,
+    MigrateMsg, PrivateTicketEntry, QueryMsg, RecentDrawsResponse, RoundResponse,
+    TicketQuoteResponse, TicketView, WinnerRecord,
+};
+use crate::poseidon2::{compute_payout_pc, fr_from_be_bytes_canonical};
+use crate::state::{
+    Config, LedgerStats, RoundState, Ticket, CONFIG, CURRENT_ROUND_ID, HUMAN_TICKETS, ROUNDS,
+    STATS, TICKETS, USED_APP_NULLIFIERS, USED_PCS,
+};
+
+const DEFAULT_BASE_PRICE_UANML: u128 = 1_000_000; // 1.000000 ANML
+const BPS_DENOM: u128 = 10_000;
+const DEFAULT_ROUND_DURATION: u64 = 7 * 86_400; // 7 days
+const DEFAULT_BURN_BPS: u16 = 1_000; // 10% of Ticket #1 ANML swapped to ERTH & burned
+const DEFAULT_EXTRA_TICKET_BURN_BPS: u16 = 1_500; // 15% of doubling Ticket #2+ ANML swapped to ERTH & burned
+const DEFAULT_GRAND_JACKPOT_BPS: u16 = 6_500; // 65% of post-burn ANML to Rollover Grand Jackpot
+const DEFAULT_CARETAKER_JACKPOT_BPS: u16 = 8_000; // 80% of Caretaker-swapped ANML to Grand Jackpot
+const DEFAULT_MIN_JACKPOT_ODDS: u64 = 1_000;
+const DEFAULT_MAX_TICKETS_PER_HUMAN: u32 = 12; // Doubling up to 2048 ANML
+const MAX_LUCKY_MINI_WINNERS: usize = 5;
+
+const REPLY_BURN_SWAP: u64 = 1;
+const REPLY_CARETAKER_SWAP: u64 = 2;
+
+#[cfg_attr(not(feature = "library"), entry_point)]
+pub fn instantiate(
+    deps: DepsMut<EarthCustomQuery>,
+    env: Env,
+    info: MessageInfo,
+    msg: InstantiateMsg,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    let admin = match msg.admin {
+        Some(a) => deps.api.addr_validate(&a)?,
+        None => info.sender.clone(),
+    };
+    let erth_denom = msg.erth_denom.unwrap_or_else(|| "uerth".to_string());
+    let anml_denom = msg.anml_denom.unwrap_or_else(|| "uanml".to_string());
+    let anml_pool_id = msg.anml_pool_id.unwrap_or(1);
+    let base_price_uanml = msg
+        .base_price_uanml
+        .unwrap_or_else(|| Uint128::new(DEFAULT_BASE_PRICE_UANML));
+    let round_duration_seconds = msg
+        .round_duration_seconds
+        .unwrap_or(DEFAULT_ROUND_DURATION);
+    let burn_bps = msg.burn_bps.unwrap_or(DEFAULT_BURN_BPS);
+    let extra_ticket_burn_bps = msg
+        .extra_ticket_burn_bps
+        .unwrap_or(DEFAULT_EXTRA_TICKET_BURN_BPS);
+    let grand_jackpot_bps = msg.grand_jackpot_bps.unwrap_or(DEFAULT_GRAND_JACKPOT_BPS);
+    let caretaker_jackpot_bps = msg
+        .caretaker_jackpot_bps
+        .unwrap_or(DEFAULT_CARETAKER_JACKPOT_BPS);
+    let min_jackpot_odds = msg.min_jackpot_odds.unwrap_or(DEFAULT_MIN_JACKPOT_ODDS);
+    let max_tickets_per_human = msg
+        .max_tickets_per_human
+        .unwrap_or(DEFAULT_MAX_TICKETS_PER_HUMAN);
+
+    validate_config_values(
+        base_price_uanml,
+        round_duration_seconds,
+        burn_bps,
+        extra_ticket_burn_bps,
+        grand_jackpot_bps,
+        caretaker_jackpot_bps,
+        min_jackpot_odds,
+        max_tickets_per_human,
+    )?;
+
+    let config = Config {
+        admin,
+        erth_denom,
+        anml_denom,
+        anml_pool_id,
+        base_price_uanml,
+        round_duration_seconds,
+        burn_bps,
+        extra_ticket_burn_bps,
+        grand_jackpot_bps,
+        min_jackpot_odds,
+        max_tickets_per_human,
+        caretaker_option_id: msg.caretaker_option_id,
+        caretaker_jackpot_bps,
+        allow_insecure_dev_beacon: msg.allow_insecure_dev_beacon.unwrap_or(false),
+    };
+    init_v2_state(deps, &env, config)
+}
+
+#[cfg_attr(not(feature = "library"), entry_point)]
+pub fn migrate(
+    deps: DepsMut<EarthCustomQuery>,
+    env: Env,
+    msg: MigrateMsg,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    // Preserve v1 admin, denoms, and Caretaker Option #2 when migrating in place.
+    #[cosmwasm_schema::cw_serde]
+    struct LegacyConfig {
+        admin: cosmwasm_std::Addr,
+        erth_denom: String,
+        anml_denom: String,
+        anml_pool_id: u64,
+        round_duration_seconds: u64,
+        burn_bps: u16,
+        extra_ticket_burn_bps: u16,
+        grand_jackpot_bps: u16,
+        min_jackpot_odds: u64,
+        max_tickets_per_human: u32,
+        caretaker_option_id: Option<u64>,
+        caretaker_jackpot_bps: u16,
+        allow_insecure_dev_beacon: bool,
+    }
+    let legacy: LegacyConfig = cw_storage_plus::Item::<LegacyConfig>::new("config").load(deps.storage)?;
+    let base_price_uanml = msg
+        .base_price_uanml
+        .unwrap_or_else(|| Uint128::new(DEFAULT_BASE_PRICE_UANML));
+    validate_config_values(
+        base_price_uanml,
+        legacy.round_duration_seconds,
+        legacy.burn_bps,
+        legacy.extra_ticket_burn_bps,
+        legacy.grand_jackpot_bps,
+        legacy.caretaker_jackpot_bps,
+        legacy.min_jackpot_odds,
+        legacy.max_tickets_per_human,
+    )?;
+
+    let config = Config {
+        admin: legacy.admin,
+        erth_denom: legacy.erth_denom,
+        anml_denom: legacy.anml_denom,
+        anml_pool_id: legacy.anml_pool_id,
+        base_price_uanml,
+        round_duration_seconds: legacy.round_duration_seconds,
+        burn_bps: legacy.burn_bps,
+        extra_ticket_burn_bps: legacy.extra_ticket_burn_bps,
+        grand_jackpot_bps: legacy.grand_jackpot_bps,
+        min_jackpot_odds: legacy.min_jackpot_odds,
+        max_tickets_per_human: legacy.max_tickets_per_human,
+        caretaker_option_id: legacy.caretaker_option_id,
+        caretaker_jackpot_bps: legacy.caretaker_jackpot_bps,
+        allow_insecure_dev_beacon: legacy.allow_insecure_dev_beacon,
+    };
+    init_v2_state(deps, &env, config)
+}
+
+fn init_v2_state(
+    deps: DepsMut<EarthCustomQuery>,
+    env: &Env,
+    config: Config,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    let base_price = config.base_price_uanml;
+    let now = env.block.time.seconds();
+    let ends_at = now.saturating_add(config.round_duration_seconds);
+
+    let round1 = RoundState {
+        round_id: 1,
+        started_at: now,
+        ends_at,
+        target_drand_round: target_drand_round(ends_at),
+        base_price_uanml: base_price,
+        grand_jackpot_uanml: Uint128::zero(),
+        guaranteed_pool_uanml: Uint128::zero(),
+        round_burned_uerth: Uint128::zero(),
+        round_burned_anml_uanml: Uint128::zero(),
+        caretaker_inflow_uanml: Uint128::zero(),
+        total_tickets: 0,
+        unique_humans: 0,
+        settled: false,
+        jackpot_won: false,
+        randomness_hex: None,
+        winners: vec![],
+    };
+
+    CONFIG.save(deps.storage, &config)?;
+    CURRENT_ROUND_ID.save(deps.storage, &1)?;
+    ROUNDS.save(deps.storage, 1, &round1)?;
+    STATS.save(
+        deps.storage,
+        &LedgerStats {
+            total_erth_burned_uerth: Uint128::zero(),
+            total_anml_burned_for_erth_uanml: Uint128::zero(),
+            total_prizes_paid_uanml: Uint128::zero(),
+            total_caretaker_received_uanml: Uint128::zero(),
+            total_tickets_sold: 0,
+        },
+    )?;
+
+    Ok(Response::new()
+        .add_attribute("action", "init_v2_anml")
+        .add_attribute("round_id", "1")
+        .add_attribute("base_price_uanml", base_price.to_string())
+        .add_attribute("ends_at", ends_at.to_string()))
+}
+
+#[cfg_attr(not(feature = "library"), entry_point)]
+pub fn execute(
+    deps: DepsMut<EarthCustomQuery>,
+    env: Env,
+    info: MessageInfo,
+    msg: ExecuteMsg,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    match msg {
+        ExecuteMsg::EnterRound {
+            handle,
+            quantity,
+            payout_rho_hex,
+            payout_rcm_hex,
+            payout_ciphertext_hex,
+        } => execute_enter_round(
+            deps,
+            env,
+            handle,
+            quantity.unwrap_or(1),
+            payout_rho_hex,
+            payout_rcm_hex,
+            payout_ciphertext_hex,
+        ),
+        ExecuteMsg::PrivateEnterRound {
+            entries,
+            payout_pc,
+            payout_ciphertext,
+        } => execute_private_enter_round(deps, env, entries, payout_pc, payout_ciphertext),
+        ExecuteMsg::SweepCaretaker {} => execute_sweep_caretaker(deps, env),
+        ExecuteMsg::SettleRound {
+            drand_round,
+            signature_hex,
+        } => execute_settle_round(deps, env, drand_round, signature_hex),
+        ExecuteMsg::SetCaretakerOption { option_id } => {
+            execute_set_caretaker_option(deps, info, option_id)
+        }
+        ExecuteMsg::UpdateConfig {
+            base_price_uanml,
+            round_duration_seconds,
+            burn_bps,
+            extra_ticket_burn_bps,
+            grand_jackpot_bps,
+            min_jackpot_odds,
+            max_tickets_per_human,
+            caretaker_jackpot_bps,
+        } => execute_update_config(
+            deps,
+            info,
+            base_price_uanml,
+            round_duration_seconds,
+            burn_bps,
+            extra_ticket_burn_bps,
+            grand_jackpot_bps,
+            min_jackpot_odds,
+            max_tickets_per_human,
+            caretaker_jackpot_bps,
+        ),
+    }
+}
+
+#[cfg_attr(not(feature = "library"), entry_point)]
+pub fn reply(
+    deps: DepsMut<EarthCustomQuery>,
+    _env: Env,
+    msg: Reply,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    let swap_data = decode_swap_reply(&msg.result)?;
+    let out_amt = swap_data
+        .amount
+        .parse::<u128>()
+        .map(Uint128::from)
+        .map_err(|_| StdError::generic_err("invalid swap reply amount"))?;
+
+    let config = CONFIG.load(deps.storage)?;
+    let round_id = CURRENT_ROUND_ID.load(deps.storage)?;
+    let mut round = ROUNDS.load(deps.storage, round_id)?;
+    let mut stats = STATS.load(deps.storage)?;
+
+    match msg.id {
+        REPLY_BURN_SWAP => {
+            if swap_data.denom != config.erth_denom || !swap_data.burned {
+                return Err(ContractError::Std(StdError::generic_err(
+                    "unexpected burn swap reply",
+                )));
+            }
+            round.round_burned_uerth += out_amt;
+            stats.total_erth_burned_uerth += out_amt;
+            ROUNDS.save(deps.storage, round_id, &round)?;
+            STATS.save(deps.storage, &stats)?;
+            Ok(Response::new()
+                .add_attribute("action", "erth_burn_settled")
+                .add_attribute("burned_uerth", out_amt.to_string()))
+        }
+        REPLY_CARETAKER_SWAP => {
+            if swap_data.denom != config.anml_denom || swap_data.burned {
+                return Err(ContractError::Std(StdError::generic_err(
+                    "unexpected caretaker swap reply",
+                )));
+            }
+            let to_jackpot =
+                out_amt.multiply_ratio(config.caretaker_jackpot_bps as u128, BPS_DENOM);
+            let to_guaranteed = out_amt.checked_sub(to_jackpot).unwrap_or_default();
+            round.grand_jackpot_uanml += to_jackpot;
+            round.guaranteed_pool_uanml += to_guaranteed;
+            round.caretaker_inflow_uanml += out_amt;
+            stats.total_caretaker_received_uanml += out_amt;
+            ROUNDS.save(deps.storage, round_id, &round)?;
+            STATS.save(deps.storage, &stats)?;
+            Ok(Response::new()
+                .add_attribute("action", "caretaker_anml_credited")
+                .add_attribute("credited_uanml", out_amt.to_string()))
+        }
+        id => Err(ContractError::Std(StdError::generic_err(format!(
+            "unknown reply id {id}"
+        )))),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_enter_round(
+    deps: DepsMut<EarthCustomQuery>,
+    env: Env,
+    raw_handle: String,
+    quantity: u32,
+    payout_rho_hex: String,
+    payout_rcm_hex: String,
+    payout_ciphertext_hex: String,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    let config = CONFIG.load(deps.storage)?;
+    let round_id = CURRENT_ROUND_ID.load(deps.storage)?;
+    let mut round = ROUNDS.load(deps.storage, round_id)?;
+    let mut stats = STATS.load(deps.storage)?;
+
+    let now = env.block.time.seconds();
+    if round.settled || now >= round.ends_at {
+        return Err(ContractError::RoundNotOpen { round_id });
+    }
+    if quantity == 0 || quantity > config.max_tickets_per_human {
+        return Err(ContractError::InvalidQuantity {
+            quantity,
+            max: config.max_tickets_per_human,
+        });
+    }
+
+    // Read shielded ANML deposited into wasm_vault in THIS MsgExecuteContractPrivate call.
+    let vault_funds = query_vault_deposit(deps.as_ref())?;
+    let incoming_anml = extract_single_denom_amount(&vault_funds, &config.anml_denom)?;
+
+    // 1. Verify live handle via x/personhood and decode erthz1... shielded address.
+    let handle = normalize_handle(&raw_handle);
+    let hresp = query_handle(deps.as_ref(), &handle)?;
+    let entry = match hresp.handle {
+        Some(e) if hresp.found && e.status == "live" && !e.owner.is_empty() => e,
+        _ => return Err(ContractError::HandleNotLive { handle }),
+    };
+    let shielded_addr = decode_shielded_address(&handle, &entry.address)?;
+
+    // 2. Cryptographically lock payout_pc = Poseidon2(TagPC, owner_pk, rho, rcm) on-chain.
+    let rho = decode_canonical_field_hex(&payout_rho_hex, "payout_rho_hex")?;
+    let rcm = decode_canonical_field_hex(&payout_rcm_hex, "payout_rcm_hex")?;
+    let ciphertext = hex::decode(&payout_ciphertext_hex).map_err(|_| {
+        ContractError::InvalidCiphertextLength {
+            got: payout_ciphertext_hex.len(),
+        }
+    })?;
+    if ciphertext.len() != 177 {
+        return Err(ContractError::InvalidCiphertextLength {
+            got: ciphertext.len(),
+        });
+    }
+    let payout_pc = compute_payout_pc(&shielded_addr.owner_pk, &rho, &rcm).ok_or_else(|| {
+        ContractError::InvalidFieldElement {
+            field: "payout_pc".to_string(),
+        }
+    })?;
+    if USED_PCS.has(deps.storage, &payout_pc) {
+        return Err(ContractError::DuplicatePayoutCommitment {});
+    }
+
+    // 3. Enforce doubling pricing across `quantity` consecutive slots keyed by `entry.owner`.
+    let mut human_tickets = HUMAN_TICKETS
+        .may_load(deps.storage, (round_id, &entry.owner))?
+        .unwrap_or_default();
+    let held = human_tickets.len() as u32;
+    if held.saturating_add(quantity) > config.max_tickets_per_human {
+        return Err(ContractError::MaxTicketsReached {
+            max: config.max_tickets_per_human,
+        });
+    }
+
+    let mut total_expected_anml = Uint128::zero();
+    let mut total_burn_anml = Uint128::zero();
+    let mut per_ticket: Vec<(u32, u64, Uint128, Uint128)> = Vec::with_capacity(quantity as usize);
+
+    for offset in 0..quantity {
+        let ticket_index = held + 1 + offset;
+        let (mult_bps, price) =
+            stepped_ticket_price(round.base_price_uanml, ticket_index, config.max_tickets_per_human)?;
+        let burn_bps = if ticket_index == 1 {
+            config.burn_bps
+        } else {
+            config.extra_ticket_burn_bps
+        };
+        let burn_anml = price.multiply_ratio(burn_bps as u128, BPS_DENOM);
+        total_expected_anml += price;
+        total_burn_anml += burn_anml;
+        per_ticket.push((ticket_index, mult_bps, price, burn_anml));
+    }
+
+    if incoming_anml != total_expected_anml {
+        return Err(ContractError::InvalidFunds {
+            denom: config.anml_denom,
+            expected: total_expected_anml.u128(),
+            got: incoming_anml.u128(),
+        });
+    }
+
+    let net_pool_anml = total_expected_anml
+        .checked_sub(total_burn_anml)
+        .unwrap_or_default();
+    let to_jackpot = net_pool_anml.multiply_ratio(config.grand_jackpot_bps as u128, BPS_DENOM);
+    let to_guaranteed = net_pool_anml.checked_sub(to_jackpot).unwrap_or_default();
+
+    let is_new_human = human_tickets.is_empty();
+    let first_ticket_id = round.total_tickets;
+    for (ticket_index, mult_bps, price, burn_anml) in per_ticket {
+        let ticket_id = round.total_tickets;
+        human_tickets.push(ticket_id);
+        TICKETS.save(
+            deps.storage,
+            (round_id, ticket_id),
+            &Ticket {
+                ticket_id,
+                round_id,
+                handle: handle.clone(),
+                owner_nullifier: entry.owner.clone(),
+                ticket_index,
+                anml_multiple_bps: mult_bps,
+                paid_uanml: price,
+                burned_anml_uanml: burn_anml,
+                entered_at: now,
+                payout_pc: payout_pc.to_vec(),
+                payout_ciphertext: ciphertext.clone(),
+            },
+        )?;
+        round.total_tickets += 1;
+    }
+
+    HUMAN_TICKETS.save(deps.storage, (round_id, &entry.owner), &human_tickets)?;
+    USED_PCS.save(deps.storage, &payout_pc, &true)?;
+
+    if is_new_human {
+        round.unique_humans += 1;
+    }
+    round.grand_jackpot_uanml += to_jackpot;
+    round.guaranteed_pool_uanml += to_guaranteed;
+    round.round_burned_anml_uanml += total_burn_anml;
+    ROUNDS.save(deps.storage, round_id, &round)?;
+
+    stats.total_anml_burned_for_erth_uanml += total_burn_anml;
+    stats.total_tickets_sold += quantity as u64;
+    STATS.save(deps.storage, &stats)?;
+
+    let mut resp = Response::new()
+        .add_attribute("action", "enter_round")
+        .add_attribute("round_id", round_id.to_string())
+        .add_attribute("first_ticket_id", first_ticket_id.to_string())
+        .add_attribute("quantity", quantity.to_string())
+        .add_attribute("handle", handle)
+        .add_attribute("paid_uanml", total_expected_anml.to_string())
+        .add_attribute("burn_swap_uanml", total_burn_anml.to_string());
+
+    // Swap the ANML burn slice -> ERTH on Pool 1 and permanently burn the ERTH!
+    if !total_burn_anml.is_zero() {
+        resp = resp.add_submessage(SubMsg::reply_on_success(
+            msg_swap_vault(
+                config.anml_denom,
+                total_burn_anml.u128(),
+                config.erth_denom,
+                1,
+                true,
+            ),
+            REPLY_BURN_SWAP,
+        ));
+    }
+
+    Ok(resp)
+}
+
+fn execute_private_enter_round(
+    deps: DepsMut<EarthCustomQuery>,
+    env: Env,
+    entries: Vec<PrivateTicketEntry>,
+    payout_pc: Binary,
+    payout_ciphertext: Binary,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    let config = CONFIG.load(deps.storage)?;
+    let round_id = CURRENT_ROUND_ID.load(deps.storage)?;
+    let mut round = ROUNDS.load(deps.storage, round_id)?;
+    let mut stats = STATS.load(deps.storage)?;
+
+    let now = env.block.time.seconds();
+    if round.settled || now >= round.ends_at {
+        return Err(ContractError::RoundNotOpen { round_id });
+    }
+    if entries.is_empty() || entries.len() > config.max_tickets_per_human as usize {
+        return Err(ContractError::InvalidQuantity {
+            quantity: entries.len() as u32,
+            max: config.max_tickets_per_human,
+        });
+    }
+    if payout_pc.len() != 32 || fr_from_be_bytes_canonical(payout_pc.as_slice()).is_none() {
+        return Err(ContractError::InvalidFieldElement {
+            field: "payout_pc".to_string(),
+        });
+    }
+    if payout_ciphertext.len() != 177 {
+        return Err(ContractError::InvalidCiphertextLength {
+            got: payout_ciphertext.len(),
+        });
+    }
+    if USED_PCS.has(deps.storage, payout_pc.as_slice()) {
+        return Err(ContractError::DuplicatePayoutCommitment {});
+    }
+
+    let vault_funds = query_vault_deposit(deps.as_ref())?;
+    let incoming_anml = extract_single_denom_amount(&vault_funds, &config.anml_denom)?;
+
+    let max_predecessor = round.started_at.saturating_sub(86_400);
+    let mut seen_indices: BTreeSet<u32> = BTreeSet::new();
+    let mut seen_nullifiers: BTreeSet<Vec<u8>> = BTreeSet::new();
+    let mut total_expected_anml = Uint128::zero();
+    let mut total_burn_anml = Uint128::zero();
+    let mut verified_tickets: Vec<(u32, u64, Uint128, Uint128, Binary)> =
+        Vec::with_capacity(entries.len());
+
+    for entry in entries {
+        if entry.ticket_index == 0 || entry.ticket_index > config.max_tickets_per_human {
+            return Err(ContractError::MaxTicketsReached {
+                max: config.max_tickets_per_human,
+            });
+        }
+        if !seen_indices.insert(entry.ticket_index) {
+            return Err(ContractError::DuplicateTicketIndex {
+                ticket_index: entry.ticket_index,
+            });
+        }
+        if !seen_nullifiers.insert(entry.nullifier.to_vec())
+            || USED_APP_NULLIFIERS.has(deps.storage, (round_id, entry.nullifier.as_slice()))
+        {
+            return Err(ContractError::DuplicateMembershipNullifier { round_id });
+        }
+
+        let (mult_bps, price) = stepped_ticket_price(
+            round.base_price_uanml,
+            entry.ticket_index,
+            config.max_tickets_per_human,
+        )?;
+        let burn_bps = if entry.ticket_index == 1 {
+            config.burn_bps
+        } else {
+            config.extra_ticket_burn_bps
+        };
+        let burn_anml = price.multiply_ratio(burn_bps as u128, BPS_DENOM);
+
+        let app_scope = format!("zoo:round:{round_id}:ticket:{}", entry.ticket_index).into_bytes();
+        let mut signal = Vec::with_capacity(12 + 32 + 177);
+        signal.extend_from_slice(&round_id.to_be_bytes());
+        signal.extend_from_slice(&entry.ticket_index.to_be_bytes());
+        signal.extend_from_slice(payout_pc.as_slice());
+        signal.extend_from_slice(payout_ciphertext.as_slice());
+
+        let verified = verify_app_membership(
+            deps.as_ref(),
+            app_scope,
+            signal,
+            entry.root,
+            entry.nullifier.clone(),
+            entry.proof,
+            0,
+            max_predecessor,
+        )
+        .map_err(|e| ContractError::InvalidMembershipProof {
+            reason: e.to_string(),
+        })?;
+        if !verified.valid {
+            return Err(ContractError::InvalidMembershipProof {
+                reason: "verifier returned valid=false".to_string(),
+            });
+        }
+
+        total_expected_anml += price;
+        total_burn_anml += burn_anml;
+        verified_tickets.push((entry.ticket_index, mult_bps, price, burn_anml, entry.nullifier));
+    }
+
+    if incoming_anml != total_expected_anml {
+        return Err(ContractError::InvalidFunds {
+            denom: config.anml_denom,
+            expected: total_expected_anml.u128(),
+            got: incoming_anml.u128(),
+        });
+    }
+
+    let net_pool_anml = total_expected_anml
+        .checked_sub(total_burn_anml)
+        .unwrap_or_default();
+    let to_jackpot = net_pool_anml.multiply_ratio(config.grand_jackpot_bps as u128, BPS_DENOM);
+    let to_guaranteed = net_pool_anml.checked_sub(to_jackpot).unwrap_or_default();
+
+    let quantity = verified_tickets.len() as u64;
+    let first_ticket_id = round.total_tickets;
+    for (ticket_index, mult_bps, price, burn_anml, nullifier) in verified_tickets {
+        let ticket_id = round.total_tickets;
+        TICKETS.save(
+            deps.storage,
+            (round_id, ticket_id),
+            &Ticket {
+                ticket_id,
+                round_id,
+                handle: "Anonymous".to_string(),
+                owner_nullifier: hex::encode(nullifier.as_slice()),
+                ticket_index,
+                anml_multiple_bps: mult_bps,
+                paid_uanml: price,
+                burned_anml_uanml: burn_anml,
+                entered_at: now,
+                payout_pc: payout_pc.to_vec(),
+                payout_ciphertext: payout_ciphertext.to_vec(),
+            },
+        )?;
+        USED_APP_NULLIFIERS.save(deps.storage, (round_id, nullifier.as_slice()), &true)?;
+        if ticket_index == 1 {
+            round.unique_humans += 1;
+        }
+        round.total_tickets += 1;
+    }
+
+    USED_PCS.save(deps.storage, payout_pc.as_slice(), &true)?;
+    round.grand_jackpot_uanml += to_jackpot;
+    round.guaranteed_pool_uanml += to_guaranteed;
+    round.round_burned_anml_uanml += total_burn_anml;
+    ROUNDS.save(deps.storage, round_id, &round)?;
+
+    stats.total_anml_burned_for_erth_uanml += total_burn_anml;
+    stats.total_tickets_sold += quantity;
+    STATS.save(deps.storage, &stats)?;
+
+    let mut resp = Response::new()
+        .add_attribute("action", "private_enter_round")
+        .add_attribute("round_id", round_id.to_string())
+        .add_attribute("first_ticket_id", first_ticket_id.to_string())
+        .add_attribute("quantity", quantity.to_string())
+        .add_attribute("paid_uanml", total_expected_anml.to_string())
+        .add_attribute("burn_swap_uanml", total_burn_anml.to_string());
+
+    if !total_burn_anml.is_zero() {
+        resp = resp.add_submessage(SubMsg::reply_on_success(
+            msg_swap_vault(
+                config.anml_denom,
+                total_burn_anml.u128(),
+                config.erth_denom,
+                1,
+                true,
+            ),
+            REPLY_BURN_SWAP,
+        ));
+    }
+
+    Ok(resp)
+}
+
+fn execute_sweep_caretaker(
+    deps: DepsMut<EarthCustomQuery>,
+    env: Env,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    let config = CONFIG.load(deps.storage)?;
+    let option_id = config
+        .caretaker_option_id
+        .ok_or(ContractError::NoCaretakerOption {})?;
+
+    let mut resp = Response::new()
+        .add_attribute("action", "sweep_caretaker")
+        .add_attribute("caretaker_option_id", option_id.to_string());
+
+    // 1. Convert any ERTH already received from Caretaker Option #2 into ANML inside wasm_vault.
+    let erth_bal = deps
+        .querier
+        .query_balance(&env.contract.address, &config.erth_denom)?
+        .amount;
+    if !erth_bal.is_zero() {
+        resp = resp
+            .add_message(msg_deposit_to_vault(config.erth_denom.clone(), erth_bal.u128()))
+            .add_submessage(SubMsg::reply_on_success(
+                msg_swap_vault(
+                    config.erth_denom,
+                    erth_bal.u128(),
+                    config.anml_denom,
+                    1,
+                    false,
+                ),
+                REPLY_CARETAKER_SWAP,
+            ))
+            .add_attribute("swapped_caretaker_uerth", erth_bal.to_string());
+    }
+
+    // 2. Claim any newly accrued Caretaker ERTH so it is ready for the next sweep/settlement.
+    resp = resp.add_message(msg_claim_caretaker(env.contract.address.as_str(), option_id));
+    Ok(resp)
+}
+
+fn execute_settle_round(
+    deps: DepsMut<EarthCustomQuery>,
+    env: Env,
+    drand_round: u64,
+    signature_hex: String,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    let config = CONFIG.load(deps.storage)?;
+    let round_id = CURRENT_ROUND_ID.load(deps.storage)?;
+    let mut round = ROUNDS.load(deps.storage, round_id)?;
+    let mut stats = STATS.load(deps.storage)?;
+
+    if round.settled {
+        return Err(ContractError::RoundAlreadySettled { round_id });
+    }
+    let now = env.block.time.seconds();
+    if now < round.ends_at {
+        return Err(ContractError::RoundNotEnded {
+            round_id,
+            ends_at: round.ends_at,
+        });
+    }
+    if drand_round != round.target_drand_round {
+        return Err(ContractError::InvalidDrand {
+            reason: format!(
+                "expected drand round {}, got {}",
+                round.target_drand_round, drand_round
+            ),
+        });
+    }
+
+    let seed = verify_quicknet_signature(
+        deps.api,
+        drand_round,
+        &signature_hex,
+        config.allow_insecure_dev_beacon,
+    )?;
+
+    let mut payout_msgs: Vec<CosmosMsg<EarthCustomMsg>> = Vec::new();
+    let mut winners: Vec<WinnerRecord> = Vec::new();
+    let mut total_paid_this_round = Uint128::zero();
+    let mut rollover_jackpot = round.grand_jackpot_uanml;
+    let mut rollover_guaranteed = Uint128::zero();
+    let mut jackpot_won = false;
+
+    if round.total_tickets == 0 {
+        rollover_guaranteed = round.guaranteed_pool_uanml;
+    } else {
+        // Aggregate winnings by payout_pc so a multi-ticket winner winning two tiers
+        // receives a single clean shielded ANML note without duplicate pc collisions.
+        let mut payouts_by_pc: BTreeMap<Vec<u8>, (Uint128, Vec<u8>)> = BTreeMap::new();
+
+        // 1. Rollover Grand Jackpot hit check
+        let reg_count = query_registration_count(deps.as_ref()).unwrap_or(0);
+        let odds_denom = config.min_jackpot_odds.max(reg_count).max(1);
+        let hit_roll = derive_uniform_u64(&seed, b"zoo-jackpot-hit", round_id, odds_denom);
+
+        if !round.grand_jackpot_uanml.is_zero() && hit_roll < round.total_tickets.min(odds_denom) {
+            let jp_ticket_id =
+                derive_uniform_u64(&seed, b"zoo-jackpot-winner", round_id, round.total_tickets);
+            let ticket = TICKETS.load(deps.storage, (round_id, jp_ticket_id))?;
+            payouts_by_pc
+                .entry(ticket.payout_pc.clone())
+                .and_modify(|(amt, _)| *amt += round.grand_jackpot_uanml)
+                .or_insert((round.grand_jackpot_uanml, ticket.payout_ciphertext));
+            winners.push(WinnerRecord {
+                ticket_id: jp_ticket_id,
+                handle: ticket.handle,
+                prize_tier: "Grand Jackpot".to_string(),
+                amount_uanml: round.grand_jackpot_uanml,
+            });
+            total_paid_this_round += round.grand_jackpot_uanml;
+            rollover_jackpot = Uint128::zero();
+            jackpot_won = true;
+        }
+
+        // 2. Guaranteed Weekly Winners
+        if !round.guaranteed_pool_uanml.is_zero() {
+            let main_ticket_id =
+                derive_uniform_u64(&seed, b"zoo-weekly-main", round_id, round.total_tickets);
+
+            let mini_slots =
+                (round.total_tickets.saturating_sub(1) as usize).min(MAX_LUCKY_MINI_WINNERS);
+            let mut mini_ticket_ids: Vec<u64> = Vec::with_capacity(mini_slots);
+            let mut chosen: BTreeSet<u64> = BTreeSet::new();
+            chosen.insert(main_ticket_id);
+
+            let mut counter: u64 = 0;
+            while mini_ticket_ids.len() < mini_slots && counter < 64 {
+                let candidate =
+                    derive_uniform_u64(&seed, b"zoo-weekly-mini", counter, round.total_tickets);
+                counter += 1;
+                if chosen.insert(candidate) {
+                    mini_ticket_ids.push(candidate);
+                }
+            }
+
+            let (main_prize, mini_prize) = if mini_ticket_ids.is_empty() {
+                (round.guaranteed_pool_uanml, Uint128::zero())
+            } else {
+                let mini_total = round.guaranteed_pool_uanml.multiply_ratio(40u128, 100u128);
+                let per_mini = mini_total / Uint128::from(mini_ticket_ids.len() as u128);
+                let actual_mini_total = per_mini * Uint128::from(mini_ticket_ids.len() as u128);
+                let main = round
+                    .guaranteed_pool_uanml
+                    .checked_sub(actual_mini_total)
+                    .unwrap_or_default();
+                (main, per_mini)
+            };
+
+            if !main_prize.is_zero() {
+                let ticket = TICKETS.load(deps.storage, (round_id, main_ticket_id))?;
+                payouts_by_pc
+                    .entry(ticket.payout_pc.clone())
+                    .and_modify(|(amt, _)| *amt += main_prize)
+                    .or_insert((main_prize, ticket.payout_ciphertext));
+                winners.push(WinnerRecord {
+                    ticket_id: main_ticket_id,
+                    handle: ticket.handle,
+                    prize_tier: "Salon Grand Prize".to_string(),
+                    amount_uanml: main_prize,
+                });
+                total_paid_this_round += main_prize;
+            }
+
+            if !mini_prize.is_zero() {
+                for tid in mini_ticket_ids {
+                    let ticket = TICKETS.load(deps.storage, (round_id, tid))?;
+                    payouts_by_pc
+                        .entry(ticket.payout_pc.clone())
+                        .and_modify(|(amt, _)| *amt += mini_prize)
+                        .or_insert((mini_prize, ticket.payout_ciphertext));
+                    winners.push(WinnerRecord {
+                        ticket_id: tid,
+                        handle: ticket.handle,
+                        prize_tier: "Lucky Human".to_string(),
+                        amount_uanml: mini_prize,
+                    });
+                    total_paid_this_round += mini_prize;
+                }
+            }
+        }
+
+        // Pay every winner directly in shielded ANML notes from wasm_vault!
+        for (pc, (amount, ciphertext)) in payouts_by_pc {
+            if amount.is_zero() {
+                continue;
+            }
+            payout_msgs.push(msg_mint_shielded_note(
+                config.anml_denom.clone(),
+                amount.u128(),
+                pc,
+                ciphertext,
+            ));
+        }
+    }
+
+    round.settled = true;
+    round.jackpot_won = jackpot_won;
+    round.randomness_hex = Some(hex::encode(seed));
+    round.winners = winners;
+    ROUNDS.save(deps.storage, round_id, &round)?;
+
+    // Open the next weekly round.
+    let next_round_id = round_id + 1;
+    let next_ends_at = now.saturating_add(config.round_duration_seconds);
+    let next_round = RoundState {
+        round_id: next_round_id,
+        started_at: now,
+        ends_at: next_ends_at,
+        target_drand_round: target_drand_round(next_ends_at),
+        base_price_uanml: config.base_price_uanml,
+        grand_jackpot_uanml: rollover_jackpot,
+        guaranteed_pool_uanml: rollover_guaranteed,
+        round_burned_uerth: Uint128::zero(),
+        round_burned_anml_uanml: Uint128::zero(),
+        caretaker_inflow_uanml: Uint128::zero(),
+        total_tickets: 0,
+        unique_humans: 0,
+        settled: false,
+        jackpot_won: false,
+        randomness_hex: None,
+        winners: vec![],
+    };
+
+    CURRENT_ROUND_ID.save(deps.storage, &next_round_id)?;
+    ROUNDS.save(deps.storage, next_round_id, &next_round)?;
+
+    stats.total_prizes_paid_uanml += total_paid_this_round;
+    STATS.save(deps.storage, &stats)?;
+
+    if let Some(opt_id) = config.caretaker_option_id {
+        payout_msgs.push(msg_claim_caretaker(env.contract.address.as_str(), opt_id));
+    }
+
+    Ok(Response::new()
+        .add_messages(payout_msgs)
+        .add_attribute("action", "settle_round")
+        .add_attribute("settled_round_id", round_id.to_string())
+        .add_attribute("next_round_id", next_round_id.to_string())
+        .add_attribute("jackpot_won", jackpot_won.to_string())
+        .add_attribute("total_paid_uanml", total_paid_this_round.to_string())
+        .add_attribute("rollover_jackpot_uanml", rollover_jackpot.to_string()))
+}
+
+fn execute_set_caretaker_option(
+    deps: DepsMut<EarthCustomQuery>,
+    info: MessageInfo,
+    option_id: Option<u64>,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    let mut config = CONFIG.load(deps.storage)?;
+    if info.sender != config.admin {
+        return Err(ContractError::Unauthorized {});
+    }
+    config.caretaker_option_id = option_id;
+    CONFIG.save(deps.storage, &config)?;
+    Ok(Response::new()
+        .add_attribute("action", "set_caretaker_option")
+        .add_attribute(
+            "caretaker_option_id",
+            option_id
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "none".into()),
+        ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_update_config(
+    deps: DepsMut<EarthCustomQuery>,
+    info: MessageInfo,
+    base_price_uanml: Option<Uint128>,
+    round_duration_seconds: Option<u64>,
+    burn_bps: Option<u16>,
+    extra_ticket_burn_bps: Option<u16>,
+    grand_jackpot_bps: Option<u16>,
+    min_jackpot_odds: Option<u64>,
+    max_tickets_per_human: Option<u32>,
+    caretaker_jackpot_bps: Option<u16>,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    let mut config = CONFIG.load(deps.storage)?;
+    if info.sender != config.admin {
+        return Err(ContractError::Unauthorized {});
+    }
+    if let Some(v) = base_price_uanml {
+        config.base_price_uanml = v;
+    }
+    if let Some(v) = round_duration_seconds {
+        config.round_duration_seconds = v;
+    }
+    if let Some(v) = burn_bps {
+        config.burn_bps = v;
+    }
+    if let Some(v) = extra_ticket_burn_bps {
+        config.extra_ticket_burn_bps = v;
+    }
+    if let Some(v) = grand_jackpot_bps {
+        config.grand_jackpot_bps = v;
+    }
+    if let Some(v) = min_jackpot_odds {
+        config.min_jackpot_odds = v;
+    }
+    if let Some(v) = max_tickets_per_human {
+        config.max_tickets_per_human = v;
+    }
+    if let Some(v) = caretaker_jackpot_bps {
+        config.caretaker_jackpot_bps = v;
+    }
+    validate_config_values(
+        config.base_price_uanml,
+        config.round_duration_seconds,
+        config.burn_bps,
+        config.extra_ticket_burn_bps,
+        config.grand_jackpot_bps,
+        config.caretaker_jackpot_bps,
+        config.min_jackpot_odds,
+        config.max_tickets_per_human,
+    )?;
+    CONFIG.save(deps.storage, &config)?;
+    Ok(Response::new().add_attribute("action", "update_config"))
+}
+
+// -----------------------------------------------------------------------------
+// Queries
+// -----------------------------------------------------------------------------
+
+#[cfg_attr(not(feature = "library"), entry_point)]
+pub fn query(deps: Deps<EarthCustomQuery>, env: Env, msg: QueryMsg) -> StdResult<Binary> {
+    match msg {
+        QueryMsg::Config {} => {
+            let c = CONFIG.load(deps.storage)?;
+            to_json_binary(&ConfigResponse {
+                admin: c.admin.to_string(),
+                erth_denom: c.erth_denom,
+                anml_denom: c.anml_denom,
+                anml_pool_id: c.anml_pool_id,
+                base_price_uanml: c.base_price_uanml,
+                round_duration_seconds: c.round_duration_seconds,
+                burn_bps: c.burn_bps,
+                extra_ticket_burn_bps: c.extra_ticket_burn_bps,
+                grand_jackpot_bps: c.grand_jackpot_bps,
+                min_jackpot_odds: c.min_jackpot_odds,
+                max_tickets_per_human: c.max_tickets_per_human,
+                caretaker_option_id: c.caretaker_option_id,
+                caretaker_jackpot_bps: c.caretaker_jackpot_bps,
+            })
+        }
+        QueryMsg::CurrentRound {} => {
+            let id = CURRENT_ROUND_ID.load(deps.storage)?;
+            let r = ROUNDS.load(deps.storage, id)?;
+            to_json_binary(&round_to_response(r))
+        }
+        QueryMsg::Round { round_id } => {
+            let r = ROUNDS.load(deps.storage, round_id)?;
+            to_json_binary(&round_to_response(r))
+        }
+        QueryMsg::TicketQuote { handle, quantity } => {
+            to_json_binary(&query_ticket_quote(deps, &handle, quantity.unwrap_or(1))?)
+        }
+        QueryMsg::HumanTickets { handle, round_id } => {
+            to_json_binary(&query_human_tickets(deps, &handle, round_id)?)
+        }
+        QueryMsg::LedgerStats {} => to_json_binary(&query_ledger_stats(deps, &env)?),
+        QueryMsg::RecentDraws { limit } => {
+            let lim = limit.unwrap_or(10).min(50) as usize;
+            let draws: Vec<RoundResponse> = ROUNDS
+                .range(deps.storage, None, None, Order::Descending)
+                .filter_map(|item| item.ok().map(|(_, r)| r))
+                .filter(|r| r.settled)
+                .take(lim)
+                .map(round_to_response)
+                .collect();
+            to_json_binary(&RecentDrawsResponse { draws })
+        }
+    }
+}
+
+fn query_ticket_quote(
+    deps: Deps<EarthCustomQuery>,
+    raw_handle: &str,
+    requested_qty: u32,
+) -> StdResult<TicketQuoteResponse> {
+    let config = CONFIG.load(deps.storage)?;
+    let round_id = CURRENT_ROUND_ID.load(deps.storage)?;
+    let round = ROUNDS.load(deps.storage, round_id)?;
+    let handle = normalize_handle(raw_handle);
+
+    let (handle_live, tickets_held) = match query_handle(deps, &handle) {
+        Ok(resp) => match resp.handle {
+            Some(e) if resp.found && e.status == "live" && !e.owner.is_empty() => {
+                let held = HUMAN_TICKETS
+                    .may_load(deps.storage, (round_id, &e.owner))?
+                    .map(|v| v.len() as u32)
+                    .unwrap_or(0);
+                (true, held)
+            }
+            _ => (false, 0),
+        },
+        Err(_) => (false, 0),
+    };
+
+    let remaining = config.max_tickets_per_human.saturating_sub(tickets_held);
+    let qty = requested_qty.max(1).min(remaining);
+    let first_idx = tickets_held + 1;
+    let last_idx = tickets_held + qty;
+
+    let mut total_price = Uint128::zero();
+    let mut total_burn = Uint128::zero();
+    for offset in 0..qty {
+        let idx = first_idx + offset;
+        if let Ok((_, price)) =
+            stepped_ticket_price(round.base_price_uanml, idx, config.max_tickets_per_human)
+        {
+            let bps = if idx == 1 {
+                config.burn_bps
+            } else {
+                config.extra_ticket_burn_bps
+            };
+            total_price += price;
+            total_burn += price.multiply_ratio(bps as u128, BPS_DENOM);
+        }
+    }
+
+    Ok(TicketQuoteResponse {
+        round_id,
+        handle,
+        handle_live,
+        tickets_held,
+        quantity: qty,
+        first_ticket_index: first_idx,
+        last_ticket_index: last_idx,
+        total_price_uanml: total_price,
+        burn_anml_uanml: total_burn,
+        max_tickets_per_human: config.max_tickets_per_human,
+    })
+}
+
+fn query_human_tickets(
+    deps: Deps<EarthCustomQuery>,
+    raw_handle: &str,
+    round_id: Option<u64>,
+) -> StdResult<HumanTicketsResponse> {
+    let rid = match round_id {
+        Some(id) => id,
+        None => CURRENT_ROUND_ID.load(deps.storage)?,
+    };
+    let handle = normalize_handle(raw_handle);
+    let mut views = Vec::new();
+
+    if let Ok(resp) = query_handle(deps, &handle) {
+        if let Some(entry) = resp.handle {
+            if resp.found && !entry.owner.is_empty() {
+                if let Some(ids) = HUMAN_TICKETS.may_load(deps.storage, (rid, &entry.owner))? {
+                    for id in ids {
+                        if let Some(t) = TICKETS.may_load(deps.storage, (rid, id))? {
+                            views.push(TicketView {
+                                ticket_id: t.ticket_id,
+                                ticket_index: t.ticket_index,
+                                anml_multiple_bps: t.anml_multiple_bps,
+                                paid_uanml: t.paid_uanml,
+                                burned_anml_uanml: t.burned_anml_uanml,
+                                entered_at: t.entered_at,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(HumanTicketsResponse {
+        round_id: rid,
+        handle,
+        tickets: views,
+    })
+}
+
+fn query_ledger_stats(deps: Deps<EarthCustomQuery>, env: &Env) -> StdResult<LedgerStatsResponse> {
+    let config = CONFIG.load(deps.storage)?;
+    let stats = STATS.load(deps.storage)?;
+    let round_id = CURRENT_ROUND_ID.load(deps.storage)?;
+    let round = ROUNDS.load(deps.storage, round_id)?;
+
+    let mut pending_caretaker = Uint128::zero();
+    if let Some(opt_id) = config.caretaker_option_id {
+        if let Ok(Some(opt)) = query_caretaker_option(deps, opt_id) {
+            if let Ok(acc) = opt.accumulated.parse::<u128>() {
+                pending_caretaker += Uint128::from(acc);
+            }
+        }
+    }
+    if let Ok(bal) = deps
+        .querier
+        .query_balance(&env.contract.address, &config.erth_denom)
+    {
+        pending_caretaker += bal.amount;
+    }
+
+    Ok(LedgerStatsResponse {
+        current_round_id: round_id,
+        total_erth_burned_uerth: stats.total_erth_burned_uerth,
+        total_anml_burned_for_erth_uanml: stats.total_anml_burned_for_erth_uanml,
+        total_prizes_paid_uanml: stats.total_prizes_paid_uanml,
+        total_caretaker_received_uanml: stats.total_caretaker_received_uanml,
+        total_tickets_sold: stats.total_tickets_sold,
+        current_grand_jackpot_uanml: round.grand_jackpot_uanml,
+        caretaker_option_id: config.caretaker_option_id,
+        caretaker_pending_uerth: pending_caretaker,
+    })
+}
+
+// -----------------------------------------------------------------------------
+// Internal Helpers
+// -----------------------------------------------------------------------------
+
+#[allow(deprecated)]
+fn decode_swap_reply(result: &SubMsgResult) -> Result<SwapVaultReplyData, ContractError> {
+    let sub_resp = result
+        .clone()
+        .into_result()
+        .map_err(|e| ContractError::Std(StdError::generic_err(e)))?;
+
+    if let Some(first) = sub_resp.msg_responses.first() {
+        if !first.value.is_empty() {
+            if let Ok(parsed) = from_json::<SwapVaultReplyData>(&first.value) {
+                return Ok(parsed);
+            }
+        }
+    }
+    if let Some(data) = sub_resp.data {
+        if let Ok(parsed) = from_json::<SwapVaultReplyData>(&data) {
+            return Ok(parsed);
+        }
+    }
+    Err(ContractError::Std(StdError::generic_err(
+        "missing swap_vault reply payload",
+    )))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_config_values(
+    base_price_uanml: Uint128,
+    round_duration_seconds: u64,
+    burn_bps: u16,
+    extra_ticket_burn_bps: u16,
+    grand_jackpot_bps: u16,
+    caretaker_jackpot_bps: u16,
+    min_jackpot_odds: u64,
+    max_tickets_per_human: u32,
+) -> Result<(), ContractError> {
+    let bad = |reason: &str| ContractError::InvalidConfig {
+        reason: reason.to_string(),
+    };
+    if base_price_uanml.is_zero() {
+        return Err(bad("base_price_uanml must be > 0"));
+    }
+    if round_duration_seconds < 60 {
+        return Err(bad("round_duration_seconds must be >= 60"));
+    }
+    if burn_bps > 5_000 || extra_ticket_burn_bps > 5_000 {
+        return Err(bad("burn bps cannot exceed 5000 (50%)"));
+    }
+    if grand_jackpot_bps as u128 > BPS_DENOM || caretaker_jackpot_bps as u128 > BPS_DENOM {
+        return Err(bad("bps values cannot exceed 10000"));
+    }
+    if min_jackpot_odds == 0 {
+        return Err(bad("min_jackpot_odds must be >= 1"));
+    }
+    if max_tickets_per_human == 0 || max_tickets_per_human > 24 {
+        return Err(bad("max_tickets_per_human must be in 1..=24"));
+    }
+    Ok(())
+}
+
+fn normalize_handle(raw: &str) -> String {
+    raw.trim().trim_start_matches('@').to_lowercase()
+}
+
+/// Exact doubling per-ticket pricing (`2^(k-1)`):
+/// Ticket #1 = 1x (1 ANML), Ticket #2 = 2x (2 ANML), Ticket #3 = 4x (4 ANML), ...
+fn stepped_ticket_price(
+    base_price_uanml: Uint128,
+    ticket_index: u32,
+    max_tickets: u32,
+) -> Result<(u64, Uint128), ContractError> {
+    if ticket_index == 0 || ticket_index > max_tickets {
+        return Err(ContractError::MaxTicketsReached { max: max_tickets });
+    }
+    let mult = 1u64
+        .checked_shl(ticket_index - 1)
+        .ok_or(ContractError::MaxTicketsReached { max: max_tickets })?;
+    let mult_bps = mult
+        .checked_mul(BPS_DENOM as u64)
+        .ok_or(ContractError::MaxTicketsReached { max: max_tickets })?;
+    let price = base_price_uanml
+        .checked_mul(Uint128::from(mult))
+        .map_err(|_| ContractError::MaxTicketsReached { max: max_tickets })?;
+    Ok((mult_bps, price))
+}
+
+fn extract_single_denom_amount(funds: &[Coin], denom: &str) -> Result<Uint128, ContractError> {
+    if funds.is_empty() {
+        return Ok(Uint128::zero());
+    }
+    if funds.len() > 1 {
+        let wrong = funds
+            .iter()
+            .find(|c| c.denom != denom)
+            .map(|c| c.denom.clone())
+            .unwrap_or_else(|| "multiple".to_string());
+        return Err(ContractError::UnexpectedDenom {
+            denom: wrong,
+            expected: denom.to_string(),
+        });
+    }
+    if funds[0].denom != denom {
+        return Err(ContractError::UnexpectedDenom {
+            denom: funds[0].denom.clone(),
+            expected: denom.to_string(),
+        });
+    }
+    Ok(funds[0].amount)
+}
+
+fn decode_canonical_field_hex(hex_str: &str, field: &str) -> Result<[u8; 32], ContractError> {
+    let raw = hex::decode(hex_str).map_err(|_| ContractError::InvalidFieldElement {
+        field: field.to_string(),
+    })?;
+    let arr: [u8; 32] = raw
+        .try_into()
+        .map_err(|_| ContractError::InvalidFieldElement {
+            field: field.to_string(),
+        })?;
+    if fr_from_be_bytes_canonical(&arr).is_none() {
+        return Err(ContractError::InvalidFieldElement {
+            field: field.to_string(),
+        });
+    }
+    Ok(arr)
+}
+
+fn round_to_response(r: RoundState) -> RoundResponse {
+    RoundResponse {
+        round_id: r.round_id,
+        started_at: r.started_at,
+        ends_at: r.ends_at,
+        target_drand_round: r.target_drand_round,
+        base_price_uanml: r.base_price_uanml,
+        grand_jackpot_uanml: r.grand_jackpot_uanml,
+        guaranteed_pool_uanml: r.guaranteed_pool_uanml,
+        round_burned_uerth: r.round_burned_uerth,
+        round_burned_anml_uanml: r.round_burned_anml_uanml,
+        caretaker_inflow_uanml: r.caretaker_inflow_uanml,
+        total_tickets: r.total_tickets,
+        unique_humans: r.unique_humans,
+        settled: r.settled,
+        jackpot_won: r.jackpot_won,
+        randomness_hex: r.randomness_hex,
+        winners: r.winners,
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Unit Tests
+// -----------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::earth::{
+        AllocationOption, HandleEntry, QueryHandleRequest, QueryHandleResponse,
+        QueryOptionResponse, QueryRegistrationCountResponse, VaultDepositResponse,
+        VerifyAppMembershipResponse,
+    };
+    use cosmwasm_std::testing::{
+        message_info, mock_dependencies, mock_env, MockApi, MockQuerier, MockStorage,
+    };
+    use cosmwasm_std::{
+        coin, MsgResponse, OwnedDeps, Querier, QuerierResult, QueryRequest, SubMsgResponse,
+        SystemResult, Timestamp,
+    };
+    use prost::Message;
+    use std::collections::HashMap;
+
+    const GOLDEN_ERTHZ: &str = "erthz1qy4m4lwe79wu4p4gs6vqrtdhcngph2phnll9x5t296jdd9m5z4p0gpar0j7pggynezm4thqmzr5xedpxxa9dz64g20kshh7qk2ux68rudaur8p";
+
+    fn dummy_ct_hex(seed: u8) -> String {
+        hex::encode(vec![seed; 177])
+    }
+
+    fn field_hex(val: u8) -> String {
+        let mut b = [0u8; 32];
+        b[31] = val;
+        hex::encode(b)
+    }
+
+    struct EarthMockQuerier {
+        base: MockQuerier,
+        handles: HashMap<String, HandleEntry>,
+        vault_deposit: Vec<Coin>,
+        reg_count: u64,
+        caretaker_acc: u128,
+    }
+
+    impl Querier for EarthMockQuerier {
+        fn raw_query(&self, bin_request: &[u8]) -> QuerierResult {
+            let req: QueryRequest<EarthCustomQuery> = match from_json(bin_request) {
+                Ok(r) => r,
+                Err(_) => return self.base.raw_query(bin_request),
+            };
+            if let QueryRequest::Custom(custom) = req {
+                return match custom {
+                    EarthCustomQuery::VerifyMembership {
+                        app_scope,
+                        nullifier,
+                        proof,
+                        ..
+                    } => {
+                        let valid = !proof.is_empty() && proof.as_slice() != b"bad-proof";
+                        let resp = VerifyAppMembershipResponse {
+                            valid,
+                            scope_hex: hex::encode(app_scope.as_slice()),
+                            nullifier_hex: hex::encode(nullifier.as_slice()),
+                        };
+                        SystemResult::Ok(cosmwasm_std::ContractResult::Ok(
+                            to_json_binary(&resp).unwrap(),
+                        ))
+                    }
+                    EarthCustomQuery::VaultDeposit {} => {
+                        let resp = VaultDepositResponse {
+                            coins: self.vault_deposit.clone(),
+                        };
+                        SystemResult::Ok(cosmwasm_std::ContractResult::Ok(
+                            to_json_binary(&resp).unwrap(),
+                        ))
+                    }
+                    _ => panic!("unexpected custom query"),
+                };
+            }
+            if let QueryRequest::Grpc(grpc_req) = req {
+                return match grpc_req.path.as_str() {
+                    "/earth.personhood.v1.Query/Handle" => {
+                        let q = QueryHandleRequest::decode(grpc_req.data.as_slice()).unwrap();
+                        let resp = match self.handles.get(&q.handle) {
+                            Some(e) => QueryHandleResponse {
+                                found: true,
+                                handle: Some(e.clone()),
+                            },
+                            None => QueryHandleResponse {
+                                found: false,
+                                handle: None,
+                            },
+                        };
+                        SystemResult::Ok(cosmwasm_std::ContractResult::Ok(Binary::from(
+                            resp.encode_to_vec(),
+                        )))
+                    }
+                    "/earth.personhood.v1.Query/RegistrationCount" => {
+                        let resp = QueryRegistrationCountResponse {
+                            count: self.reg_count,
+                        };
+                        SystemResult::Ok(cosmwasm_std::ContractResult::Ok(Binary::from(
+                            resp.encode_to_vec(),
+                        )))
+                    }
+                    "/earth.allocation.v1.Query/Option" => {
+                        let resp = QueryOptionResponse {
+                            option: Some(AllocationOption {
+                                id: 2,
+                                stream: 1,
+                                description: "Zoo Casino".to_string(),
+                                kind: 2,
+                                recipient: "cosmos2contract".to_string(),
+                                amount_allocated: "50".to_string(),
+                                last_reward_index: "0".to_string(),
+                                accumulated: self.caretaker_acc.to_string(),
+                                handler: String::new(),
+                                claimer: String::new(),
+                                removed: false,
+                            }),
+                        };
+                        SystemResult::Ok(cosmwasm_std::ContractResult::Ok(Binary::from(
+                            resp.encode_to_vec(),
+                        )))
+                    }
+                    other => panic!("unexpected grpc query: {other}"),
+                };
+            }
+            self.base.raw_query(bin_request)
+        }
+    }
+
+    fn mock_earth_deps(
+        handles: HashMap<String, HandleEntry>,
+        reg_count: u64,
+        caretaker_acc: u128,
+    ) -> OwnedDeps<MockStorage, MockApi, EarthMockQuerier, EarthCustomQuery> {
+        let base = mock_dependencies();
+        OwnedDeps {
+            storage: base.storage,
+            api: base.api,
+            querier: EarthMockQuerier {
+                base: base.querier,
+                handles,
+                vault_deposit: vec![],
+                reg_count,
+                caretaker_acc,
+            },
+            custom_query_type: std::marker::PhantomData,
+        }
+    }
+
+    fn make_handle(name: &str, owner_nf: &str) -> HandleEntry {
+        HandleEntry {
+            handle: name.to_string(),
+            address: GOLDEN_ERTHZ.to_string(),
+            status: "live".to_string(),
+            expires_at: 2_000_000_000,
+            renewal_until: 2_003_000_000,
+            owner: owner_nf.to_string(),
+        }
+    }
+
+    fn make_swap_reply(id: u64, denom: &str, amount: u128, burned: bool) -> Reply {
+        let payload = to_json_binary(&SwapVaultReplyData {
+            denom: denom.to_string(),
+            amount: amount.to_string(),
+            burned,
+        })
+        .unwrap();
+        #[allow(deprecated)]
+        Reply {
+            id,
+            payload: Binary::default(),
+            gas_used: 0,
+            result: SubMsgResult::Ok(SubMsgResponse {
+                events: vec![],
+                data: Some(payload.clone()),
+                msg_responses: vec![MsgResponse {
+                    type_url: String::new(),
+                    value: payload,
+                }],
+            }),
+        }
+    }
+
+    #[test]
+    fn multi_ticket_anml_buy_erth_burn_and_shielded_anml_payout() {
+        let mut handles = HashMap::new();
+        handles.insert("alice".to_string(), make_handle("alice", &"a".repeat(64)));
+        handles.insert("alice-new".to_string(), make_handle("alice-new", &"a".repeat(64)));
+        handles.insert("bob".to_string(), make_handle("bob", &"b".repeat(64)));
+
+        let mut deps = mock_earth_deps(handles, 250, 5_000_000);
+        let env = mock_env();
+        let admin = deps.api.addr_make("admin");
+        let caller = deps.api.addr_make("wasm_private_caller");
+
+        instantiate(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&admin, &[]),
+            InstantiateMsg {
+                admin: None,
+                erth_denom: None,
+                anml_denom: None,
+                anml_pool_id: Some(1),
+                base_price_uanml: Some(Uint128::new(1_000_000)), // 1 ANML
+                round_duration_seconds: Some(604_800),
+                burn_bps: Some(1_000),              // 10% Ticket #1
+                extra_ticket_burn_bps: Some(1_500), // 15% Ticket #2+
+                grand_jackpot_bps: Some(6_500),
+                min_jackpot_odds: Some(1_000),
+                max_tickets_per_human: Some(12),
+                caretaker_option_id: Some(2),
+                caretaker_jackpot_bps: Some(8_000),
+                allow_insecure_dev_beacon: Some(true),
+            },
+        )
+        .unwrap();
+
+        // Quote Alice buying 3 tickets at once: 1 + 2 + 4 = 7 ANML; burn = 0.10 + 0.30 + 0.60 = 1.00 ANML
+        let q: TicketQuoteResponse = from_json(
+            query(
+                deps.as_ref(),
+                env.clone(),
+                QueryMsg::TicketQuote {
+                    handle: "alice".to_string(),
+                    quantity: Some(3),
+                },
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(q.total_price_uanml, Uint128::new(7_000_000));
+        assert_eq!(q.burn_anml_uanml, Uint128::new(1_000_000));
+        assert_eq!(q.first_ticket_index, 1);
+        assert_eq!(q.last_ticket_index, 3);
+
+        // Alice buys 3 tickets in ONE shielded ANML tx (7_000_000 uanml)
+        deps.querier.vault_deposit = vec![coin(7_000_000, "uanml")];
+        let res = execute(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&caller, &[]),
+            ExecuteMsg::EnterRound {
+                handle: "@Alice".to_string(),
+                quantity: Some(3),
+                payout_rho_hex: field_hex(1),
+                payout_rcm_hex: field_hex(2),
+                payout_ciphertext_hex: dummy_ct_hex(1),
+            },
+        )
+        .unwrap();
+
+        // Must emit SwapVault(uanml -> uerth, burn_output: true) for 1_000_000 uanml!
+        assert_eq!(res.messages.len(), 1);
+        assert_eq!(res.messages[0].id, REPLY_BURN_SWAP);
+        assert_eq!(
+            res.messages[0].msg,
+            CosmosMsg::Custom(EarthCustomMsg::SwapVault {
+                denom_in: "uanml".to_string(),
+                amount_in: "1000000".to_string(),
+                denom_out: "uerth".to_string(),
+                min_amount_out: "1".to_string(),
+                burn_output: true,
+            })
+        );
+
+        // Deliver the SwapVault burn reply (e.g. 1 ANML swapped into 86,651 ERTH and burned).
+        reply(
+            deps.as_mut(),
+            env.clone(),
+            make_swap_reply(REPLY_BURN_SWAP, "uerth", 86_651_000_000, true),
+        )
+        .unwrap();
+
+        // Alice renames handle and tries buying 1 more ticket for 1 ANML -> rejected, must pay 8 ANML (ticket #4)!
+        deps.querier.vault_deposit = vec![coin(1_000_000, "uanml")];
+        let err = execute(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&caller, &[]),
+            ExecuteMsg::EnterRound {
+                handle: "alice-new".to_string(),
+                quantity: Some(1),
+                payout_rho_hex: field_hex(3),
+                payout_rcm_hex: field_hex(4),
+                payout_ciphertext_hex: dummy_ct_hex(2),
+            },
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            ContractError::InvalidFunds {
+                denom: "uanml".to_string(),
+                expected: 8_000_000,
+                got: 1_000_000,
+            }
+        );
+
+        // Bob buys 1 ticket for 1 ANML!
+        deps.querier.vault_deposit = vec![coin(1_000_000, "uanml")];
+        execute(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&caller, &[]),
+            ExecuteMsg::EnterRound {
+                handle: "bob".to_string(),
+                quantity: None,
+                payout_rho_hex: field_hex(5),
+                payout_rcm_hex: field_hex(6),
+                payout_ciphertext_hex: dummy_ct_hex(3),
+            },
+        )
+        .unwrap();
+
+        let r: RoundResponse =
+            from_json(query(deps.as_ref(), env.clone(), QueryMsg::CurrentRound {}).unwrap())
+                .unwrap();
+        assert_eq!(r.total_tickets, 4);
+        assert_eq!(r.unique_humans, 2);
+        assert_eq!(r.round_burned_uerth, Uint128::new(86_651_000_000));
+        assert_eq!(r.round_burned_anml_uanml, Uint128::new(1_100_000));
+
+        // Settle and verify winners are paid via MintShieldedNote in uanml!
+        let mut settle_env = env.clone();
+        settle_env.block.time = Timestamp::from_seconds(r.ends_at + 120);
+        let settle_res = execute(
+            deps.as_mut(),
+            settle_env,
+            message_info(&caller, &[]),
+            ExecuteMsg::SettleRound {
+                drand_round: r.target_drand_round,
+                signature_hex: "deadbeef".to_string(),
+            },
+        )
+        .unwrap();
+
+        let mint_anml_count = settle_res
+            .messages
+            .iter()
+            .filter(|m| {
+                matches!(
+                    &m.msg,
+                    CosmosMsg::Custom(EarthCustomMsg::MintShieldedNote { denom, .. }) if denom == "uanml"
+                )
+            })
+            .count();
+        assert!(mint_anml_count >= 1, "must pay winners in shielded uanml");
+    }
+
+    #[test]
+    fn private_zk_multi_ticket_entry_in_anml() {
+        let mut deps = mock_earth_deps(HashMap::new(), 100, 0);
+        let env = mock_env();
+        let admin = deps.api.addr_make("admin");
+        let caller = deps.api.addr_make("wasm_private_caller");
+
+        instantiate(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&admin, &[]),
+            InstantiateMsg {
+                admin: None,
+                erth_denom: None,
+                anml_denom: None,
+                anml_pool_id: Some(1),
+                base_price_uanml: Some(Uint128::new(1_000_000)),
+                round_duration_seconds: Some(604_800),
+                burn_bps: Some(1_000),
+                extra_ticket_burn_bps: Some(1_500),
+                grand_jackpot_bps: Some(6_500),
+                min_jackpot_odds: Some(1_000),
+                max_tickets_per_human: Some(12),
+                caretaker_option_id: Some(2),
+                caretaker_jackpot_bps: Some(8_000),
+                allow_insecure_dev_beacon: Some(true),
+            },
+        )
+        .unwrap();
+
+        // Buy Ticket #1 (1 ANML) + Ticket #2 (2 ANML) = 3 ANML anonymously in ONE tx!
+        deps.querier.vault_deposit = vec![coin(3_000_000, "uanml")];
+        let res = execute(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&caller, &[]),
+            ExecuteMsg::PrivateEnterRound {
+                entries: vec![
+                    PrivateTicketEntry {
+                        ticket_index: 1,
+                        root: Binary::from(vec![1u8; 32]),
+                        nullifier: Binary::from(vec![2u8; 32]),
+                        proof: Binary::from(b"valid-proof-1".to_vec()),
+                    },
+                    PrivateTicketEntry {
+                        ticket_index: 2,
+                        root: Binary::from(vec![1u8; 32]),
+                        nullifier: Binary::from(vec![3u8; 32]),
+                        proof: Binary::from(b"valid-proof-2".to_vec()),
+                    },
+                ],
+                payout_pc: Binary::from(hex::decode(field_hex(9)).unwrap()),
+                payout_ciphertext: Binary::from(vec![7u8; 177]),
+            },
+        )
+        .unwrap();
+
+        // Burn = 0.10 + 0.30 = 0.40 ANML swapped to ERTH & burned!
+        assert_eq!(
+            res.messages[0].msg,
+            CosmosMsg::Custom(EarthCustomMsg::SwapVault {
+                denom_in: "uanml".to_string(),
+                amount_in: "400000".to_string(),
+                denom_out: "uerth".to_string(),
+                min_amount_out: "1".to_string(),
+                burn_output: true,
+            })
+        );
+
+        let r: RoundResponse =
+            from_json(query(deps.as_ref(), env, QueryMsg::CurrentRound {}).unwrap()).unwrap();
+        assert_eq!(r.total_tickets, 2);
+        assert_eq!(r.unique_humans, 1);
+    }
+
+    #[test]
+    fn caretaker_sweep_swaps_erth_to_anml_jackpot() {
+        let mut deps = mock_earth_deps(HashMap::new(), 10, 0);
+        let env = mock_env();
+        let admin = deps.api.addr_make("admin");
+
+        instantiate(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&admin, &[]),
+            InstantiateMsg {
+                admin: None,
+                erth_denom: None,
+                anml_denom: None,
+                anml_pool_id: Some(1),
+                base_price_uanml: Some(Uint128::new(1_000_000)),
+                round_duration_seconds: Some(604_800),
+                burn_bps: Some(1_000),
+                extra_ticket_burn_bps: Some(1_500),
+                grand_jackpot_bps: Some(6_500),
+                min_jackpot_odds: Some(1_000),
+                max_tickets_per_human: Some(12),
+                caretaker_option_id: Some(2),
+                caretaker_jackpot_bps: Some(8_000),
+                allow_insecure_dev_beacon: Some(true),
+            },
+        )
+        .unwrap();
+
+        deps.querier
+            .base
+            .bank
+            .update_balance(env.contract.address.as_str(), vec![coin(100_000_000, "uerth")]);
+
+        let res = execute(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&admin, &[]),
+            ExecuteMsg::SweepCaretaker {},
+        )
+        .unwrap();
+        assert_eq!(res.messages.len(), 3); // DepositToVault + SwapVault(uerth->uanml) + MsgClaimAllocation
+
+        // Deliver swap reply (100 ERTH -> 1_150_000 uanml) -> 80% jackpot (920_000), 20% weekly (230_000)
+        reply(
+            deps.as_mut(),
+            env.clone(),
+            make_swap_reply(REPLY_CARETAKER_SWAP, "uanml", 1_150_000, false),
+        )
+        .unwrap();
+
+        let r: RoundResponse =
+            from_json(query(deps.as_ref(), env, QueryMsg::CurrentRound {}).unwrap()).unwrap();
+        assert_eq!(r.grand_jackpot_uanml, Uint128::new(920_000));
+        assert_eq!(r.guaranteed_pool_uanml, Uint128::new(230_000));
+        assert_eq!(r.caretaker_inflow_uanml, Uint128::new(1_150_000));
+    }
+}
