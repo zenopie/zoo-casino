@@ -25,7 +25,14 @@ enum ZooMenuDestination: String, Identifiable {
 
 struct RootTabView: View {
     @Environment(CasinoStore.self) private var store
-    @State private var selectedTab: ZooTab = .games
+    @State private var selectedTab: ZooTab = {
+        #if targetEnvironment(simulator)
+        if UserDefaults.standard.string(forKey: "demoTab") == "vault" {
+            return .vault
+        }
+        #endif
+        return .games
+    }()
     @State private var activeGame: ZooGameKind? = {
         #if targetEnvironment(simulator)
         if UserDefaults.standard.string(forKey: "demoGame") == "lottery" {

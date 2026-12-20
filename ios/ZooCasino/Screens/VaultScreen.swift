@@ -12,6 +12,8 @@ struct VaultScreen: View {
                     .tracking(2.4)
                     .foregroundStyle(SalonTheme.goldMetallic)
 
+                badgeShowcasePair
+                badgeTiersGrid
                 activeTicketsSection
                 pastDrawsSection
                 Spacer(minLength: 28)
@@ -20,6 +22,163 @@ struct VaultScreen: View {
             .padding(.top, 8)
         }
         .refreshable { await store.refresh() }
+    }
+
+    // MARK: - Current Round Badge & All-Time Highest Badge
+
+    private var badgeShowcasePair: some View {
+        let current = store.currentRoundBadgeTier
+        let highest = store.highestUnlockedBadgeTier
+
+        return HStack(spacing: 12) {
+            badgeShowcaseTile(
+                heading: "CURRENT BADGE",
+                caption: current > 0 ? "Round \(store.currentRound.round_id)" : "Free ticket ready",
+                tier: current,
+                isHeroBaize: false
+            )
+            badgeShowcaseTile(
+                heading: "HIGHEST BADGE",
+                caption: highest > 0 ? "All-time peak" : "Unclaimed",
+                tier: highest,
+                isHeroBaize: highest > 0
+            )
+        }
+    }
+
+    private func badgeShowcaseTile(
+        heading: String,
+        caption: String,
+        tier: Int,
+        isHeroBaize: Bool
+    ) -> some View {
+        let unlocked = tier > 0
+        let spec = ZooBadgeSpec.forTier(max(1, tier))
+
+        return ZStack {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(
+                    isHeroBaize
+                        ? SalonTheme.baizeGradient
+                        : LinearGradient(
+                            colors: [SalonTheme.obsidianSurface, SalonTheme.obsidian],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                )
+            if isHeroBaize {
+                BaizeWeaveOverlay()
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                ArtDecoFrame(cornerInset: 10, borderOpacity: 0.5)
+                    .padding(6)
+            }
+
+            VStack(spacing: 10) {
+                Text(heading)
+                    .font(SalonTheme.smallCaps(8.5, weight: .bold))
+                    .tracking(1.5)
+                    .foregroundStyle(SalonTheme.gold)
+
+                MenagerieCrest(tier: max(1, tier), size: 68, unlocked: unlocked)
+                    .padding(.vertical, 4)
+
+                VStack(spacing: 3) {
+                    Text(unlocked ? spec.name : "None")
+                        .font(SalonTheme.displaySerif(20, weight: .semibold))
+                        .foregroundStyle(unlocked ? SalonTheme.ivory : SalonTheme.stone)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+
+                    Text(unlocked ? spec.metalLabel : caption.uppercased())
+                        .font(SalonTheme.smallCaps(8, weight: .semibold))
+                        .tracking(1.1)
+                        .foregroundStyle(unlocked ? spec.accentColor : SalonTheme.emeraldAccent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+
+                    if unlocked {
+                        Text(caption)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(SalonTheme.stone)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity)
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(
+                    unlocked ? spec.accentColor.opacity(isHeroBaize ? 0.5 : 0.32) : SalonTheme.obsidianHairline,
+                    lineWidth: isHeroBaize ? 1.0 : 0.8
+                )
+        )
+        .shadow(color: unlocked && isHeroBaize ? spec.glowColor.opacity(0.42) : .clear, radius: 14, y: 6)
+    }
+
+    // MARK: - Escalating Badge Collection (Tiers I - VI)
+
+    private var badgeTiersGrid: some View {
+        let highest = store.highestUnlockedBadgeTier
+        let cols = [
+            GridItem(.flexible(), spacing: 10),
+            GridItem(.flexible(), spacing: 10),
+            GridItem(.flexible(), spacing: 10),
+        ]
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("BADGE TIERS")
+                    .font(SalonTheme.smallCaps(10, weight: .semibold))
+                    .tracking(2.0)
+                    .foregroundStyle(SalonTheme.gold)
+                Spacer()
+                Text("\(min(6, highest)) / 6 UNLOCKED")
+                    .font(SalonTheme.tabular(10.5, weight: .semibold))
+                    .foregroundStyle(SalonTheme.stone)
+            }
+
+            LazyVGrid(columns: cols, spacing: 10) {
+                ForEach(1 ... 6, id: \.self) { tier in
+                    let spec = ZooBadgeSpec.forTier(tier)
+                    let unlocked = tier <= highest
+                    let isCurrentHighest = tier == highest
+                    let (_, price) = ZooFormat.steppedTier(basePriceUanml: store.basePriceUanml, ticketIndex: tier)
+
+                    VStack(spacing: 8) {
+                        MenagerieCrest(tier: tier, size: 50, unlocked: unlocked)
+                            .padding(.top, 4)
+
+                        VStack(spacing: 2) {
+                            Text(spec.name.uppercased())
+                                .font(SalonTheme.smallCaps(9.5, weight: .bold))
+                                .tracking(1.1)
+                                .foregroundStyle(unlocked ? SalonTheme.ivory : SalonTheme.ash)
+                            Text(price == 0 ? "FREE" : "\(ZooFormat.anml(price)) ANML")
+                                .font(SalonTheme.tabular(10, weight: .medium))
+                                .foregroundStyle(unlocked ? spec.accentColor : SalonTheme.ash.opacity(0.8))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(isCurrentHighest ? SalonTheme.obsidianElevated : SalonTheme.obsidianSurface)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(
+                                isCurrentHighest
+                                    ? spec.accentColor.opacity(0.75)
+                                    : (unlocked ? spec.accentColor.opacity(0.28) : SalonTheme.obsidianHairline),
+                                lineWidth: isCurrentHighest ? 1.2 : 0.7
+                            )
+                    )
+                }
+            }
+        }
     }
 
     private var activeTicketsSection: some View {

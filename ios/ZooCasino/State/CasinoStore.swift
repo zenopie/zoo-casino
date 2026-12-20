@@ -73,6 +73,39 @@ final class CasinoStore {
     var ownedCount: Int { myTickets.count }
     var nextTicketIndex: Int { min(12, ownedCount + 1) }
 
+    /// Persisted all-time highest badge tier unlocked on this device (syncs upward from tickets).
+    private static let highestBadgeKey = "zoo.casino.highestBadgeTier.v1"
+    var storedHighestBadgeTier: Int = UserDefaults.standard.integer(forKey: "zoo.casino.highestBadgeTier.v1")
+
+    var currentRoundBadgeTier: Int {
+        let roundMax = myTickets.map { Int($0.ticket_index) }.max() ?? 0
+        #if targetEnvironment(simulator)
+        let simCur = UserDefaults.standard.integer(forKey: "demoCurrentTier")
+        if simCur > 0 {
+            return max(simCur, roundMax)
+        }
+        #endif
+        return roundMax
+    }
+
+    var highestUnlockedBadgeTier: Int {
+        let roundMax = currentRoundBadgeTier
+        #if targetEnvironment(simulator)
+        let simDemo = UserDefaults.standard.integer(forKey: "demoBadgeTier")
+        if simDemo > 0 {
+            return max(simDemo, max(roundMax, storedHighestBadgeTier))
+        }
+        #endif
+        return max(roundMax, storedHighestBadgeTier)
+    }
+
+    func recordHighestBadgeTier(_ tier: Int) {
+        if tier > storedHighestBadgeTier {
+            storedHighestBadgeTier = tier
+            UserDefaults.standard.set(tier, forKey: Self.highestBadgeKey)
+        }
+    }
+
     var basePriceUanml: UInt64 {
         let raw = currentRound.basePriceValue
         return raw > 0 ? raw : 1_000_000
@@ -207,6 +240,9 @@ final class CasinoStore {
                     as: HumanTicketsPayload.self
                 )
                 myTickets = mine.tickets
+                if let maxIdx = mine.tickets.map({ Int($0.ticket_index) }).max() {
+                    recordHighestBadgeTier(maxIdx)
+                }
                 previewTierIndex = nextTicketIndex
             }
 
@@ -373,6 +409,7 @@ final class CasinoStore {
         updatedWallet.save()
 
         ticketQuantity = 1
+        recordHighestBadgeTier(firstTier.ticketIndex + qty - 1)
         previewTierIndex = nextTicketIndex
         acquiredReveal = AcquiredTicketEvent(
             roundID: currentRound.round_id,
@@ -631,10 +668,12 @@ final class CasinoStore {
 
         case let .ticketSubmitted(txHash, roundID, ticketIndex):
             let tier = escalatorTiers.first(where: { $0.ticketIndex == ticketIndex }) ?? nextTierToBuy
+            let qty = clampedTicketQuantity
+            recordHighestBadgeTier(ticketIndex + max(0, qty - 1))
             acquiredReveal = AcquiredTicketEvent(
                 roundID: roundID,
                 ticketIndex: ticketIndex,
-                ticketCount: clampedTicketQuantity,
+                ticketCount: qty,
                 anmlMultipleBps: tier.anmlMultipleBps,
                 paidUanml: selectedBuyTotalUanml,
                 burnedUanml: selectedBuyBurnUanml,

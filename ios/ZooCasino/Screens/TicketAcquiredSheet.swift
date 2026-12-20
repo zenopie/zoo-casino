@@ -21,12 +21,12 @@ struct TicketAcquiredSheet: View {
                         .padding(8)
 
                     VStack(spacing: 16) {
-                        Image("ZooLogo")
-                            .resizable()
-                            .renderingMode(.template)
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: 54, height: 54)
-                            .foregroundStyle(SalonTheme.goldMetallic)
+                        MenagerieCrest(
+                            tier: event.ticketIndex + max(0, event.ticketCount - 1),
+                            size: 74,
+                            unlocked: true
+                        )
+                        .padding(.bottom, 2)
 
                         Text("ENTRY REGISTERED")
                             .font(SalonTheme.smallCaps(10.5, weight: .semibold))
