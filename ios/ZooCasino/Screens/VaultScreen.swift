@@ -169,13 +169,21 @@ struct VaultScreen: View {
                     }
 
                     if let rand = draw.randomness_hex {
+                        let verified = FairnessVerifier.verify(draw: draw)
                         HStack(spacing: 6) {
-                            Image(systemName: "checkmark.seal")
+                            Image(systemName: verified?.matchesOnChain == true ? "checkmark.seal.fill" : "checkmark.seal")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(SalonTheme.emeraldAccent)
-                            Text("drand Quicknet #\(draw.target_drand_round) · \(String(rand.prefix(12)))…")
+                            Text("drand #\(draw.target_drand_round) · \(String(rand.prefix(12)))…")
                                 .font(SalonTheme.mono(10))
                                 .foregroundStyle(SalonTheme.ash)
+                            Spacer()
+                            if verified?.matchesOnChain == true {
+                                Text("MATH VERIFIED")
+                                    .font(SalonTheme.smallCaps(8.5, weight: .bold))
+                                    .tracking(1.1)
+                                    .foregroundStyle(SalonTheme.emeraldAccent)
+                            }
                         }
                         .padding(.top, 2)
                     }
