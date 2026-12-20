@@ -1,40 +1,126 @@
 import SwiftUI
 
-/// Games — Quick-play games hub featuring Zoo Derby (15-min Parimutuel Menagerie Race).
+enum ZooGameKind: String, CaseIterable {
+    case lottery, derby
+
+    var label: String {
+        switch self {
+        case .lottery: "Weekly Lottery"
+        case .derby: "Zoo Derby"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .lottery: "crown"
+        case .derby: "flag.checkered"
+        }
+    }
+}
+
+/// Games Hub — hosts both the Weekly Lottery and Zoo Derby under a single Games tab.
 struct GamesScreen: View {
+    @State private var selectedGame: ZooGameKind = .lottery
+
+    var body: some View {
+        VStack(spacing: 0) {
+            gameSwitcher
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
+
+            Group {
+                switch selectedGame {
+                case .lottery:
+                    SalonScreen()
+                case .derby:
+                    ZooDerbyView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var gameSwitcher: some View {
+        HStack(spacing: 6) {
+            ForEach(ZooGameKind.allCases, id: \.self) { game in
+                let active = selectedGame == game
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        selectedGame = game
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: game.icon)
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(game.label.uppercased())
+                            .font(SalonTheme.smallCaps(10, weight: active ? .bold : .medium))
+                            .tracking(1.3)
+                    }
+                    .foregroundStyle(active ? SalonTheme.obsidian : SalonTheme.stone)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(active ? AnyShapeStyle(SalonTheme.goldMetallic) : AnyShapeStyle(Color.clear))
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(SalonTheme.obsidianHairline, lineWidth: 0.8)
+        )
+    }
+}
+
+// MARK: - Zoo Derby Racetrack & Vintage Tote Board
+
+struct ZooDerbyView: View {
     @Environment(CasinoStore.self) private var store
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10),
-    ]
+    // Distinct luxury jockey silk colors per post position (1..6).
+    private func silkColor(for lane: UInt8) -> Color {
+        switch lane {
+        case 0: Color(red: 0.78, green: 0.22, blue: 0.24) // Crimson
+        case 1: Color(red: 0.18, green: 0.56, blue: 0.42) // Turf Emerald
+        case 2: Color(red: 0.24, green: 0.44, blue: 0.76) // Royal Sapphire
+        case 3: Color(red: 0.83, green: 0.65, blue: 0.28) // Ascot Gold
+        case 4: Color(red: 0.56, green: 0.34, blue: 0.72) // Imperial Plum
+        default: Color(red: 0.86, green: 0.84, blue: 0.78) // Ivory Silk
+        }
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 18) {
                 if let banner = store.bannerMessage {
                     bannerView(banner)
                 }
 
-                derbyHeroCard
-                laneGridSection
-                betAndSettlePanel
+                toteBoard
+                racetrackLanes
+                raceActionFooter
 
                 if !store.recentDerbyRaces.isEmpty {
-                    recentRacesSection
+                    photoFinishHistory
                 }
 
                 Spacer(minLength: 28)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 4)
         }
         .refreshable { await store.refresh() }
     }
 
     private func bannerView(_ text: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "sparkle")
+            Image(systemName: "flag.checkered")
                 .font(.system(size: 11))
                 .foregroundStyle(SalonTheme.gold)
             Text(text)
@@ -58,243 +144,340 @@ struct GamesScreen: View {
         )
     }
 
-    // MARK: - Zoo Derby Hero Card
+    // MARK: - Vintage Brass & Slate Racetrack Tote Board
 
-    private var derbyHeroCard: some View {
+    private var toteBoard: some View {
         let race = store.currentDerby
         let cd = ZooFormat.countdown(until: race.ends_at, now: store.nowUnix)
+        let lockRem = race.ends_at > store.nowUnix + CasinoStore.bettingLockWindowSeconds
+            ? Int(race.ends_at - CasinoStore.bettingLockWindowSeconds - store.nowUnix)
+            : 0
 
-        return ZStack {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(SalonTheme.baizeGradient)
-            BaizeWeaveOverlay()
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            ArtDecoFrame(cornerInset: 14, borderOpacity: 0.6)
-                .padding(8)
-
-            VStack(spacing: 14) {
-                HStack {
-                    Text("ZOO DERBY · RACE #\(race.race_id)")
-                        .font(SalonTheme.smallCaps(10, weight: .semibold))
-                        .tracking(2.0)
-                        .foregroundStyle(SalonTheme.gold.opacity(0.9))
-                    Spacer()
-                    Text("15M · NO CARETAKER")
-                        .font(SalonTheme.smallCaps(8.5, weight: .semibold))
-                        .tracking(1.3)
-                        .foregroundStyle(SalonTheme.ivory.opacity(0.75))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .background(SalonTheme.obsidian.opacity(0.45), in: Capsule())
-                        .overlay(Capsule().stroke(SalonTheme.gold.opacity(0.3), lineWidth: 0.5))
-                }
-
-                VStack(spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(ZooFormat.erth(race.totalPoolValue))
-                            .font(SalonTheme.displaySerif(42, weight: .medium))
-                            .foregroundStyle(SalonTheme.goldMetallic)
-                            .contentTransition(.numericText())
-                            .minimumScaleFactor(0.7)
-                            .lineLimit(1)
-                        Text("ANML")
-                            .font(SalonTheme.displaySerif(17, weight: .regular))
-                            .foregroundStyle(SalonTheme.gold.opacity(0.85))
-                    }
-
-                    if race.rolloverValue > 0 {
-                        Text("Includes +\(ZooFormat.erth(race.rolloverValue)) ANML Rollover")
-                            .font(SalonTheme.tabular(11.5, weight: .medium))
-                            .foregroundStyle(SalonTheme.emeraldAccent)
-                    } else {
-                        Text("Parimutuel Pool · \(race.total_bets) bets · \(race.unique_humans) humans")
-                            .font(SalonTheme.tabular(11.5, weight: .regular))
-                            .foregroundStyle(SalonTheme.ivory.opacity(0.76))
-                    }
-                }
-
-                SalonDivider()
-                    .padding(.horizontal, 12)
-
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(store.isDerbyReadyToSettle ? "STATUS" : "RACE CLOSES IN")
-                            .font(SalonTheme.smallCaps(9, weight: .semibold))
-                            .tracking(1.5)
-                            .foregroundStyle(SalonTheme.stone)
-                        Text(
+        return VStack(spacing: 0) {
+            // Top brass rail header
+            HStack {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(
                             store.isDerbyReadyToSettle
-                                ? "READY TO SETTLE"
-                                : String(format: "%02dm %02ds", cd.minutes + cd.hours * 60, cd.seconds)
+                                ? SalonTheme.emeraldAccent
+                                : store.isDerbyInLockdown
+                                    ? SalonTheme.oxbloodBright
+                                    : SalonTheme.goldLight
                         )
-                        .font(SalonTheme.tabular(14, weight: .semibold))
-                        .foregroundStyle(store.isDerbyReadyToSettle ? SalonTheme.emeraldAccent : SalonTheme.ivory)
-                    }
-
-                    Spacer()
-
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Text("DEALER TIP")
-                            .font(SalonTheme.smallCaps(9, weight: .semibold))
-                            .tracking(1.5)
-                            .foregroundStyle(SalonTheme.stone)
-                        Text("2% (\(ZooFormat.erth(race.dealerTipValue)) ANML)")
-                            .font(SalonTheme.tabular(13, weight: .medium))
-                            .foregroundStyle(SalonTheme.goldLight)
-                    }
+                        .frame(width: 7, height: 7)
+                    Text("RACE \(String(format: "%02d", race.race_id))")
+                        .font(SalonTheme.mono(12, weight: .bold))
+                        .tracking(1.6)
+                        .foregroundStyle(SalonTheme.goldLight)
                 }
+                Spacer()
+                Text(
+                    store.isDerbyReadyToSettle
+                        ? "OFFICIAL · SETTLE"
+                        : store.isDerbyInLockdown
+                            ? "AT THE POST"
+                            : "WAGERING OPEN"
+                )
+                .font(SalonTheme.smallCaps(9, weight: .bold))
+                .tracking(1.5)
+                .foregroundStyle(
+                    store.isDerbyReadyToSettle
+                        ? SalonTheme.emeraldAccent
+                        : store.isDerbyInLockdown
+                            ? SalonTheme.oxbloodBright
+                            : SalonTheme.ivory
+                )
             }
-            .padding(20)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .background(Color(red: 0.10, green: 0.09, blue: 0.08))
+
+            Rectangle()
+                .fill(SalonTheme.gold.opacity(0.45))
+                .frame(height: 1)
+
+            // Digital Tote Readout Columns
+            HStack(spacing: 0) {
+                toteCell(
+                    label: "WIN POOL",
+                    value: "\(ZooFormat.erth(race.totalPoolValue)) ANML",
+                    highlight: SalonTheme.goldLight
+                )
+
+                Rectangle()
+                    .fill(SalonTheme.obsidianHairline)
+                    .frame(width: 1, height: 42)
+
+                toteCell(
+                    label: store.isDerbyReadyToSettle
+                        ? "STATUS"
+                        : store.isDerbyInLockdown
+                            ? "START IN"
+                            : "BET CUTOFF",
+                    value: store.isDerbyReadyToSettle
+                        ? "00:00"
+                        : store.isDerbyInLockdown
+                            ? String(format: "00:%02d", cd.seconds)
+                            : String(format: "%02d:%02d", lockRem / 60, lockRem % 60),
+                    highlight: store.isDerbyInLockdown ? SalonTheme.oxbloodBright : SalonTheme.ivory
+                )
+
+                Rectangle()
+                    .fill(SalonTheme.obsidianHairline)
+                    .frame(width: 1, height: 42)
+
+                toteCell(
+                    label: "ENTRIES",
+                    value: "\(race.total_bets) · \(race.unique_humans)H",
+                    highlight: SalonTheme.ivory
+                )
+            }
+            .padding(.vertical, 14)
+            .background(Color(red: 0.05, green: 0.05, blue: 0.06))
+
+            if race.rolloverValue > 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 10))
+                    Text("CARRYOVER +\(ZooFormat.erth(race.rolloverValue)) ANML IN POOL")
+                        .font(SalonTheme.smallCaps(9, weight: .bold))
+                        .tracking(1.3)
+                }
+                .foregroundStyle(SalonTheme.emeraldAccent)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 7)
+                .background(SalonTheme.emeraldAccent.opacity(0.1))
+            }
         }
-        .shadow(color: Color.black.opacity(0.5), radius: 18, y: 10)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(SalonTheme.gold.opacity(0.55), lineWidth: 1.0)
+        )
     }
 
-    // MARK: - 6-Animal Parimutuel Grid
+    private func toteCell(label: String, value: String, highlight: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(label)
+                .font(SalonTheme.smallCaps(8.5, weight: .semibold))
+                .tracking(1.4)
+                .foregroundStyle(SalonTheme.ash)
+            Text(value)
+                .font(SalonTheme.mono(13.5, weight: .bold))
+                .foregroundStyle(highlight)
+                .minimumScaleFactor(0.75)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 6)
+    }
 
-    private var laneGridSection: some View {
+    // MARK: - 6-Lane Turf Track (Starting Gate -> Checkered Finish Post)
+
+    private var racetrackLanes: some View {
         let race = store.currentDerby
-        let maxPool = max(1, race.lanes.map(\.poolValue).max() ?? 1)
+        let total = max(1, race.totalPoolValue)
 
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("PICK YOUR LANE · 2× PER BET")
-                    .font(SalonTheme.smallCaps(10, weight: .semibold))
+                Text("STARTING GATE · 6 RUNNERS")
+                    .font(SalonTheme.smallCaps(9.5, weight: .semibold))
                     .tracking(1.8)
                     .foregroundStyle(SalonTheme.gold)
                 Spacer()
-                Text("MY BETS: \(store.myDerbyBets.count)")
-                    .font(SalonTheme.tabular(11, weight: .semibold))
-                    .foregroundStyle(SalonTheme.goldLight)
+                Text("ODDS")
+                    .font(SalonTheme.smallCaps(9.5, weight: .semibold))
+                    .tracking(1.6)
+                    .foregroundStyle(SalonTheme.ash)
             }
 
-            LazyVGrid(columns: columns, spacing: 10) {
+            VStack(spacing: 0) {
                 ForEach(race.lanes) { lane in
                     let selected = store.selectedDerbyLane == lane.lane
+                    let silk = silkColor(for: lane.lane)
+                    let share = race.totalPoolValue > 0 ? Double(lane.poolValue) / Double(total) : 0.0
                     let myCount = store.myDerbyBets.filter { $0.lane == lane.lane }.count
-                    let ratio = race.totalPoolValue > 0 ? Double(lane.poolValue) / Double(maxPool) : 0
 
                     Button {
+                        guard store.isDerbyBettingOpen else { return }
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         store.selectedDerbyLane = lane.lane
                     } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Image(systemName: lane.symbol)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(selected ? SalonTheme.goldLight : SalonTheme.goldMuted)
-                                Text(lane.name.uppercased())
-                                    .font(SalonTheme.smallCaps(10.5, weight: .bold))
-                                    .tracking(1.4)
-                                    .foregroundStyle(SalonTheme.ivory)
-                                Spacer()
-                                Text(race.multiplierText(for: lane))
-                                    .font(SalonTheme.mono(11, weight: .semibold))
-                                    .foregroundStyle(SalonTheme.emeraldAccent)
+                        HStack(spacing: 12) {
+                            // Post Position Silk Badge
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(silk)
+                                    .frame(width: 28, height: 28)
+                                Text("\(lane.lane + 1)")
+                                    .font(SalonTheme.mono(13, weight: .bold))
+                                    .foregroundStyle(lane.lane == 5 ? SalonTheme.obsidian : Color.white)
                             }
 
-                            GeometryReader { geo in
-                                ZStack(alignment: .leading) {
-                                    RoundedRectangle(cornerRadius: 3)
-                                        .fill(SalonTheme.obsidian)
-                                    RoundedRectangle(cornerRadius: 3)
-                                        .fill(selected ? SalonTheme.gold : SalonTheme.goldMuted.opacity(0.65))
-                                        .frame(width: max(0, geo.size.width * ratio))
+                            // Runner Name & Turf Track Rail
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(spacing: 6) {
+                                    Text(lane.name.uppercased())
+                                        .font(SalonTheme.smallCaps(11, weight: .bold))
+                                        .tracking(1.4)
+                                        .foregroundStyle(selected ? SalonTheme.goldLight : SalonTheme.ivory)
+                                    if myCount > 0 {
+                                        Text("×\(myCount)")
+                                            .font(SalonTheme.mono(9.5, weight: .bold))
+                                            .foregroundStyle(SalonTheme.emeraldAccent)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1.5)
+                                            .background(SalonTheme.emeraldAccent.opacity(0.16), in: Capsule())
+                                    }
+                                    Spacer()
+                                    Text("\(ZooFormat.erth(lane.poolValue)) ANML")
+                                        .font(SalonTheme.mono(10.5))
+                                        .foregroundStyle(SalonTheme.stone)
                                 }
-                            }
-                            .frame(height: 5)
 
-                            HStack {
-                                Text("\(ZooFormat.erth(lane.poolValue)) ANML")
-                                    .font(SalonTheme.tabular(11, weight: .medium))
-                                    .foregroundStyle(SalonTheme.stone)
-                                Spacer()
-                                if myCount > 0 {
-                                    Text("\(myCount) BET\(myCount == 1 ? "" : "S")")
-                                        .font(SalonTheme.smallCaps(8.5, weight: .bold))
-                                        .foregroundStyle(SalonTheme.emeraldAccent)
-                                } else {
-                                    Text("\(lane.bet_count)")
-                                        .font(SalonTheme.mono(10))
-                                        .foregroundStyle(SalonTheme.ash)
+                                // Track lane with runner marker + finish post
+                                GeometryReader { geo in
+                                    let runnerX = max(12, min(geo.size.width - 14, 12 + (geo.size.width - 26) * share))
+                                    ZStack(alignment: .leading) {
+                                        // Turf rail
+                                        RoundedRectangle(cornerRadius: 3)
+                                            .fill(Color(red: 0.07, green: 0.14, blue: 0.10))
+                                        // Backing fill
+                                        RoundedRectangle(cornerRadius: 3)
+                                            .fill(silk.opacity(0.55))
+                                            .frame(width: runnerX)
+                                        // Checkered finish post on right
+                                        Rectangle()
+                                            .fill(SalonTheme.ivory.opacity(0.5))
+                                            .frame(width: 2)
+                                            .offset(x: geo.size.width - 4)
+                                        // Runner silk dot
+                                        Circle()
+                                            .fill(silk)
+                                            .overlay(Circle().stroke(Color.white.opacity(0.8), lineWidth: 1))
+                                            .frame(width: 9, height: 9)
+                                            .offset(x: runnerX - 5)
+                                    }
                                 }
+                                .frame(height: 8)
                             }
+
+                            // Live Parimutuel Odds
+                            Text(race.multiplierText(for: lane))
+                                .font(SalonTheme.mono(12.5, weight: .bold))
+                                .foregroundStyle(selected ? SalonTheme.goldLight : SalonTheme.emeraldAccent)
+                                .frame(width: 52, alignment: .trailing)
                         }
-                        .padding(13)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
                         .background(
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .fill(selected ? SalonTheme.obsidianElevated : SalonTheme.obsidianSurface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .stroke(
-                                    selected ? SalonTheme.gold.opacity(0.85) : SalonTheme.obsidianHairline,
-                                    lineWidth: selected ? 1.2 : 0.7
-                                )
+                            selected && store.isDerbyBettingOpen
+                                ? SalonTheme.gold.opacity(0.11)
+                                : Color.clear
                         )
                     }
                     .buttonStyle(.plain)
+
+                    if lane.lane < 5 {
+                        Rectangle()
+                            .fill(SalonTheme.obsidianHairline)
+                            .frame(height: 0.6)
+                            .padding(.leading, 52)
+                    }
                 }
             }
+            .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(SalonTheme.obsidianHairline, lineWidth: 0.8)
+            )
         }
     }
 
-    // MARK: - Bet & Settle Controls
+    // MARK: - Strict 3-Phase Action Control (Open -> Post-Time Lock -> Settle)
 
-    private var betAndSettlePanel: some View {
+    private var raceActionFooter: some View {
         let race = store.currentDerby
         let selected = race.lanes.first(where: { $0.lane == store.selectedDerbyLane }) ?? race.lanes[0]
         let betIdx = store.nextDerbyBetIndex
         let price = store.nextDerbyPriceUanml
         let burnPct = betIdx == 1 ? 10 : 15
 
-        return VStack(spacing: 12) {
-            SalonGoldButton(
-                title: store.wallet == nil
-                    ? "Connect Earth Wallet"
-                    : "Bet #\(betIdx) on \(selected.name) · \(ZooFormat.erth(price)) ANML (\(burnPct)% burn)"
-            ) {
-                store.placeDerbyBet(lane: selected.lane)
-            }
-
-            SalonOutlineButton(
-                title: store.isSettlingDerby
-                    ? "Fetching drand & Settling…"
-                    : "Settle Race #\(race.race_id) · Earn 2% Tip",
-                icon: "flag.checkered"
-            ) {
-                Task { await store.settleDerbyRace() }
+        return Group {
+            if store.isDerbyReadyToSettle {
+                SalonGoldButton(
+                    title: store.isSettlingDerby
+                        ? "Fetching drand & Settling…"
+                        : "Settle Race #\(race.race_id)"
+                ) {
+                    Task { await store.settleDerbyRace() }
+                }
+            } else if store.isDerbyInLockdown {
+                let cd = ZooFormat.countdown(until: race.ends_at, now: store.nowUnix)
+                HStack(spacing: 8) {
+                    Image(systemName: "flag.checkered")
+                        .font(.system(size: 13))
+                        .foregroundStyle(SalonTheme.oxbloodBright)
+                    Text(String(format: "AT THE POST · WAGERING CLOSED (%02ds)", cd.seconds))
+                        .font(SalonTheme.smallCaps(10.5, weight: .bold))
+                        .tracking(1.3)
+                        .foregroundStyle(SalonTheme.ivory)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(SalonTheme.oxbloodBright.opacity(0.6), lineWidth: 0.9)
+                )
+            } else {
+                SalonGoldButton(
+                    title: store.wallet == nil
+                        ? "Connect Earth Wallet"
+                        : "Wager #\(betIdx) · Post \(selected.lane + 1) \(selected.name) · \(ZooFormat.erth(price)) ANML (\(burnPct)% burn)"
+                ) {
+                    store.placeDerbyBet(lane: selected.lane)
+                }
             }
         }
     }
 
-    // MARK: - Recent Settled Races
+    // MARK: - Photo Finish Results
 
-    private var recentRacesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("RECENT RACES")
-                .font(SalonTheme.smallCaps(10, weight: .semibold))
+    private var photoFinishHistory: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("PHOTO FINISHES")
+                .font(SalonTheme.smallCaps(9.5, weight: .semibold))
                 .tracking(1.8)
                 .foregroundStyle(SalonTheme.gold)
 
             ForEach(store.recentDerbyRaces.prefix(5)) { r in
-                let winName = r.winning_lane.flatMap { idx in
-                    r.lanes.first(where: { $0.lane == idx })?.name
-                } ?? "—"
-                HStack {
+                let winIdx = r.winning_lane ?? 0
+                let winName = r.lanes.first(where: { $0.lane == winIdx })?.name ?? "—"
+                HStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(silkColor(for: winIdx))
+                            .frame(width: 22, height: 22)
+                        Text("\(winIdx + 1)")
+                            .font(SalonTheme.mono(11, weight: .bold))
+                            .foregroundStyle(winIdx == 5 ? SalonTheme.obsidian : Color.white)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Race #\(r.race_id) · \(winName) Won")
+                        Text("Race #\(r.race_id) · \(winName)")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(SalonTheme.ivory)
-                        Text("drand #\(r.target_drand_round)\(r.rolled_over ? " · Rolled Over" : "")")
-                            .font(SalonTheme.mono(10.5))
+                        Text("drand #\(r.target_drand_round)\(r.rolled_over ? " · Carryover" : "")")
+                            .font(SalonTheme.mono(10))
                             .foregroundStyle(SalonTheme.ash)
                     }
                     Spacer()
                     Text("\(ZooFormat.erth(r.totalPoolValue)) ANML")
-                        .font(SalonTheme.tabular(12.5, weight: .semibold))
+                        .font(SalonTheme.tabular(12, weight: .semibold))
                         .foregroundStyle(SalonTheme.goldLight)
                 }
-                .padding(14)
+                .padding(12)
                 .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12)

@@ -336,8 +336,26 @@ final class CasinoStore {
 
     // MARK: - Settle Lottery & Zoo Derby Actions
 
+    static let bettingLockWindowSeconds: UInt64 = 60
+
+    var isLotteryBettingOpen: Bool {
+        !currentRound.settled && nowUnix + Self.bettingLockWindowSeconds < currentRound.ends_at
+    }
+
+    var isLotteryInLockdown: Bool {
+        !currentRound.settled && !isLotteryBettingOpen && nowUnix < currentRound.ends_at
+    }
+
     var isLotteryReadyToSettle: Bool {
         !currentRound.settled && nowUnix >= currentRound.ends_at
+    }
+
+    var isDerbyBettingOpen: Bool {
+        !currentDerby.settled && nowUnix + Self.bettingLockWindowSeconds < currentDerby.ends_at
+    }
+
+    var isDerbyInLockdown: Bool {
+        !currentDerby.settled && !isDerbyBettingOpen && nowUnix < currentDerby.ends_at
     }
 
     var isDerbyReadyToSettle: Bool {
@@ -385,6 +403,10 @@ final class CasinoStore {
     }
 
     func placeDerbyBet(lane: UInt8) {
+        guard isDerbyBettingOpen else {
+            bannerMessage = "Wagering is locked — race is at the post."
+            return
+        }
         guard let wallet else {
             showConnectSheet = true
             return
@@ -436,7 +458,6 @@ final class CasinoStore {
             base_price_uanml: currentDerby.base_price_uanml,
             total_pool_uanml: String(currentDerby.totalPoolValue + net),
             rollover_in_uanml: currentDerby.rollover_in_uanml,
-            dealer_tip_bps: currentDerby.dealer_tip_bps,
             total_bets: currentDerby.total_bets + 1,
             unique_humans: currentDerby.unique_humans + (myDerbyBets.count == 1 ? 1 : 0),
             lanes: updatedLanes,
@@ -488,7 +509,7 @@ final class CasinoStore {
             return 0
         }()
         let winPool = currentDerby.lanes.first(where: { $0.lane == winLane })?.poolValue ?? 0
-        let rollover: UInt64 = winPool == 0 ? (currentDerby.totalPoolValue - currentDerby.dealerTipValue) : 0
+        let rollover: UInt64 = winPool == 0 ? currentDerby.totalPoolValue : 0
         let settledRace = DerbyRaceSnapshot(
             race_id: currentDerby.race_id,
             started_at: currentDerby.started_at,
@@ -497,7 +518,6 @@ final class CasinoStore {
             base_price_uanml: currentDerby.base_price_uanml,
             total_pool_uanml: currentDerby.total_pool_uanml,
             rollover_in_uanml: currentDerby.rollover_in_uanml,
-            dealer_tip_bps: currentDerby.dealer_tip_bps,
             total_bets: currentDerby.total_bets,
             unique_humans: currentDerby.unique_humans,
             lanes: currentDerby.lanes,
@@ -528,7 +548,6 @@ final class CasinoStore {
             base_price_uanml: "250000",
             total_pool_uanml: String(rolloverUanml),
             rollover_in_uanml: String(rolloverUanml),
-            dealer_tip_bps: 200,
             total_bets: 0,
             unique_humans: 0,
             lanes: lanes,

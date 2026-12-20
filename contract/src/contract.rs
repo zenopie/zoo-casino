@@ -267,16 +267,7 @@ pub fn execute(
         ExecuteMsg::SettleDerby {
             drand_round,
             signature_hex,
-            dealer_payout_pc,
-            dealer_payout_ciphertext,
-        } => execute_settle_derby(
-            deps,
-            env,
-            drand_round,
-            signature_hex,
-            dealer_payout_pc,
-            dealer_payout_ciphertext,
-        ),
+        } => execute_settle_derby(deps, env, drand_round, signature_hex),
         ExecuteMsg::SetCaretakerOption { option_id } => {
             execute_set_caretaker_option(deps, info, option_id)
         }

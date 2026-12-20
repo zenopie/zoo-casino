@@ -310,23 +310,40 @@ struct SalonScreen: View {
                     .stroke(SalonTheme.goldDim.opacity(0.55), lineWidth: 0.7)
             )
 
-            SalonGoldButton(
-                title: store.wallet == nil
-                    ? "Connect Earth Wallet"
-                    : "Buy Ticket #\(next.ticketIndex) · \(ZooFormat.erthWhole(next.priceUerth)) ERTH"
-            ) {
-                store.acquireNextTicket()
-            }
-
-            SalonOutlineButton(
-                title: store.isSettlingLottery
-                    ? "Fetching drand & Settling…"
-                    : store.isLotteryReadyToSettle
-                        ? "Settle Round #\(store.currentRound.round_id) Now"
-                        : "Settle Round #\(store.currentRound.round_id) (drand #\(store.currentRound.target_drand_round))",
-                icon: "checkmark.seal"
-            ) {
-                Task { await store.settleLotteryRound() }
+            if store.isLotteryReadyToSettle {
+                SalonGoldButton(
+                    title: store.isSettlingLottery
+                        ? "Fetching drand & Settling…"
+                        : "Settle Round #\(store.currentRound.round_id)"
+                ) {
+                    Task { await store.settleLotteryRound() }
+                }
+            } else if store.isLotteryInLockdown {
+                let cd = ZooFormat.countdown(until: store.currentRound.ends_at, now: store.nowUnix)
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(SalonTheme.gold)
+                    Text(String(format: "TICKETS LOCKED · DRAW IN %02ds", cd.seconds))
+                        .font(SalonTheme.smallCaps(10.5, weight: .bold))
+                        .tracking(1.4)
+                        .foregroundStyle(SalonTheme.goldLight)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(SalonTheme.gold.opacity(0.45), lineWidth: 0.8)
+                )
+            } else {
+                SalonGoldButton(
+                    title: store.wallet == nil
+                        ? "Connect Earth Wallet"
+                        : "Buy Ticket #\(next.ticketIndex) · \(ZooFormat.erthWhole(next.priceUerth)) ERTH"
+                ) {
+                    store.acquireNextTicket()
+                }
             }
         }
     }

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use cosmwasm_std::{
-    Binary, CosmosMsg, Deps, DepsMut, Env, Order, Response, StdResult, SubMsg, Uint128,
+    CosmosMsg, Deps, DepsMut, Env, Order, Response, StdResult, SubMsg, Uint128,
 };
 
 use crate::contract::{
@@ -18,7 +18,7 @@ use crate::msg::{
     DerbyBetView, DerbyLaneView, DerbyRaceResponse, HumanDerbyBetsResponse,
     RecentDerbyRacesResponse,
 };
-use crate::poseidon2::{compute_payout_pc, fr_from_be_bytes_canonical};
+use crate::poseidon2::compute_payout_pc;
 use crate::state::{
     DerbyBet, DerbyRaceState, CONFIG, CURRENT_DERBY_ID, DERBY_BETS, DERBY_RACES,
     HUMAN_DERBY_BETS, STATS, USED_PCS,
@@ -27,7 +27,7 @@ use crate::state::{
 pub const DERBY_LANE_NAMES: [&str; 6] = ["Lion", "Viper", "Owl", "Stag", "Whale", "Falcon"];
 pub const DERBY_BASE_PRICE_UANML: u128 = 250_000; // 0.25 ANML
 pub const DERBY_DURATION_SECONDS: u64 = 900; // 15 minutes
-pub const DERBY_DEALER_TIP_BPS: u16 = 200; // 2% Dealer Tip
+pub const DERBY_BETTING_LOCK_SECONDS: u64 = 60; // Betting locks 60s before race close (post time)
 
 pub fn init_derby_race(
     deps: DepsMut<EarthCustomQuery>,
@@ -79,7 +79,8 @@ pub fn execute_enter_derby(
     let mut stats = STATS.load(deps.storage)?;
 
     let now = env.block.time.seconds();
-    if race.settled || now >= race.ends_at {
+    let betting_closes_at = race.ends_at.saturating_sub(DERBY_BETTING_LOCK_SECONDS);
+    if race.settled || now >= betting_closes_at {
         return Err(ContractError::RoundNotOpen { round_id: race_id });
     }
     if quantity == 0 || quantity > config.max_tickets_per_human {
@@ -221,8 +222,6 @@ pub fn execute_settle_derby(
     env: Env,
     drand_round: u64,
     signature_hex: String,
-    dealer_payout_pc: Option<Binary>,
-    dealer_payout_ciphertext: Option<Binary>,
 ) -> Result<Response<EarthCustomMsg>, ContractError> {
     let config = CONFIG.load(deps.storage)?;
     let race_id = CURRENT_DERBY_ID.load(deps.storage)?;
@@ -259,29 +258,8 @@ pub fn execute_settle_derby(
             as u8;
 
     let mut payout_msgs: Vec<CosmosMsg<EarthCustomMsg>> = Vec::new();
-    let mut distributable = race.total_pool_uanml;
+    let distributable = race.total_pool_uanml;
     let mut total_paid = Uint128::zero();
-
-    // Optional 2% Dealer Tip paid in shielded ANML when a Dealer provides a valid pc + ciphertext.
-    if let (Some(d_pc), Some(d_ct)) = (dealer_payout_pc, dealer_payout_ciphertext) {
-        if d_pc.len() == 32
-            && fr_from_be_bytes_canonical(d_pc.as_slice()).is_some()
-            && d_ct.len() == 177
-            && !distributable.is_zero()
-        {
-            let tip = distributable.multiply_ratio(DERBY_DEALER_TIP_BPS as u128, BPS_DENOM);
-            if !tip.is_zero() {
-                distributable = distributable.saturating_sub(tip);
-                total_paid += tip;
-                payout_msgs.push(msg_mint_shielded_note(
-                    config.anml_denom.clone(),
-                    tip.u128(),
-                    d_pc.to_vec(),
-                    d_ct.to_vec(),
-                ));
-            }
-        }
-    }
 
     let winning_lane_stake = race.lane_pools_uanml[winning_lane as usize];
     let rollover_next: Uint128;
@@ -360,7 +338,6 @@ pub fn derby_to_response(r: DerbyRaceState) -> DerbyRaceResponse {
         base_price_uanml: r.base_price_uanml,
         total_pool_uanml: r.total_pool_uanml,
         rollover_in_uanml: r.rollover_in_uanml,
-        dealer_tip_bps: DERBY_DEALER_TIP_BPS,
         total_bets: r.total_bets,
         unique_humans: r.unique_humans,
         lanes,

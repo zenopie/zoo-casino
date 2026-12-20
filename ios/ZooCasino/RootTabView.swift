@@ -1,11 +1,10 @@
 import SwiftUI
 
 enum ZooTab: String, CaseIterable {
-    case salon, games, vault
+    case games, vault
 
     var label: String {
         switch self {
-        case .salon: "Lottery"
         case .games: "Games"
         case .vault: "Vault"
         }
@@ -13,8 +12,7 @@ enum ZooTab: String, CaseIterable {
 
     var icon: String {
         switch self {
-        case .salon: "crown"
-        case .games: "flag.checkered"
+        case .games: "crown"
         case .vault: "ticket"
         }
     }
@@ -27,7 +25,7 @@ enum ZooMenuDestination: String, Identifiable {
 
 struct RootTabView: View {
     @Environment(CasinoStore.self) private var store
-    @State private var selectedTab: ZooTab = .salon
+    @State private var selectedTab: ZooTab = .games
     @State private var menuOpen: Bool = false
 
     var body: some View {
@@ -39,7 +37,6 @@ struct RootTabView: View {
 
                 Group {
                     switch selectedTab {
-                    case .salon: SalonScreen()
                     case .games: GamesScreen()
                     case .vault: VaultScreen()
                     }

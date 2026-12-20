@@ -179,7 +179,6 @@ struct DerbyRaceSnapshot: Codable, Identifiable, Equatable {
     let base_price_uanml: String
     let total_pool_uanml: String
     let rollover_in_uanml: String
-    let dealer_tip_bps: UInt16
     let total_bets: UInt64
     let unique_humans: UInt64
     let lanes: [DerbyLaneView]
@@ -191,14 +190,12 @@ struct DerbyRaceSnapshot: Codable, Identifiable, Equatable {
     var basePriceValue: UInt64 { UInt64(base_price_uanml) ?? 250_000 }
     var totalPoolValue: UInt64 { UInt64(total_pool_uanml) ?? 0 }
     var rolloverValue: UInt64 { UInt64(rollover_in_uanml) ?? 0 }
-    var dealerTipValue: UInt64 { (totalPoolValue * UInt64(dealer_tip_bps)) / 10_000 }
 
     func multiplierText(for lane: DerbyLaneView) -> String {
-        let netDist = totalPoolValue > dealerTipValue ? totalPoolValue - dealerTipValue : totalPoolValue
-        guard netDist > 0 else { return "—" }
+        guard totalPoolValue > 0 else { return "—" }
         let laneStake = lane.poolValue
         guard laneStake > 0 else { return "OPEN" }
-        let mult = Double(netDist) / Double(laneStake)
+        let mult = Double(totalPoolValue) / Double(laneStake)
         if mult >= 10 { return String(format: "%.1f×", mult) }
         return String(format: "%.2f×", mult)
     }

@@ -92,12 +92,10 @@ pub enum ExecuteMsg {
     },
 
     /// Permissionlessly settle an ended Zoo Derby race with its drand Quicknet BLS12-381
-    /// signature, earning a 2% Dealer Tip in shielded ANML and paying winning lane bettors.
+    /// signature, paying 100% of the net parimutuel pool to winning lane bettors in shielded ANML.
     SettleDerby {
         drand_round: u64,
         signature_hex: String,
-        dealer_payout_pc: Option<Binary>,
-        dealer_payout_ciphertext: Option<Binary>,
     },
 
     SetCaretakerOption {
@@ -274,7 +272,6 @@ pub struct DerbyRaceResponse {
     pub base_price_uanml: Uint128,
     pub total_pool_uanml: Uint128,
     pub rollover_in_uanml: Uint128,
-    pub dealer_tip_bps: u16,
     pub total_bets: u64,
     pub unique_humans: u64,
     pub lanes: Vec<DerbyLaneView>,
