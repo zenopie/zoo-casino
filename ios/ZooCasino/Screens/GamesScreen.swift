@@ -11,48 +11,25 @@ enum ZooGameKind: String, CaseIterable, Identifiable {
     }
 }
 
-/// Games Lobby — clean list of Zoo Casino games (starting with Weekly Lottery).
+/// Games Lobby — clean list of Zoo Casino games.
+/// Tapping the Games tab in the bottom nav always returns here.
 struct GamesScreen: View {
     @Environment(CasinoStore.self) private var store
-    @State private var activeGame: ZooGameKind? = nil
+    @Binding var activeGame: ZooGameKind?
+
+    private let derbySilkColors: [Color] = [
+        Color(red: 0.78, green: 0.22, blue: 0.24), // Crimson
+        Color(red: 0.18, green: 0.56, blue: 0.42), // Turf Emerald
+        Color(red: 0.24, green: 0.44, blue: 0.76), // Royal Sapphire
+        Color(red: 0.83, green: 0.65, blue: 0.28), // Ascot Gold
+        Color(red: 0.56, green: 0.34, blue: 0.72), // Imperial Plum
+        Color(red: 0.86, green: 0.84, blue: 0.78), // Ivory Silk
+    ]
 
     var body: some View {
-        if let game = activeGame {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            activeGame = nil
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 13, weight: .semibold))
-                            Text("GAMES")
-                                .font(SalonTheme.smallCaps(10, weight: .bold))
-                                .tracking(1.4)
-                        }
-                        .foregroundStyle(SalonTheme.goldLight)
-                        .padding(.vertical, 6)
-                        .padding(.trailing, 10)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer()
-
-                    Text(game.title.uppercased())
-                        .font(SalonTheme.smallCaps(10, weight: .semibold))
-                        .tracking(1.6)
-                        .foregroundStyle(SalonTheme.stone)
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 6)
-
-                SalonScreen()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+        if activeGame == .lottery {
+            SalonScreen()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             gamesLobbyList
         }
@@ -69,6 +46,7 @@ struct GamesScreen: View {
                     .tracking(2.4)
                     .foregroundStyle(SalonTheme.goldMetallic)
 
+                // 1. Live Flagship: Weekly Lottery
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     withAnimation(.easeInOut(duration: 0.18)) {
@@ -133,6 +111,59 @@ struct GamesScreen: View {
                     }
                 }
                 .buttonStyle(.plain)
+
+                // 2. Coming Soon: Zoo Derby (Slate & Brass Racetrack Styling)
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .center) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "flag.checkered")
+                                .font(.system(size: 14))
+                                .foregroundStyle(SalonTheme.gold.opacity(0.75))
+                            Text("ZOO DERBY")
+                                .font(SalonTheme.smallCaps(11, weight: .bold))
+                                .tracking(1.8)
+                                .foregroundStyle(SalonTheme.ivory.opacity(0.85))
+                        }
+                        Spacer()
+                        Text("COMING SOON")
+                            .font(SalonTheme.smallCaps(8.5, weight: .bold))
+                            .tracking(1.4)
+                            .foregroundStyle(SalonTheme.goldLight)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(SalonTheme.gold.opacity(0.14), in: Capsule())
+                            .overlay(Capsule().stroke(SalonTheme.gold.opacity(0.35), lineWidth: 0.6))
+                    }
+
+                    // 6-runner jockey silk strip
+                    HStack(spacing: 6) {
+                        ForEach(0 ..< derbySilkColors.count, id: \.self) { idx in
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(derbySilkColors[idx].opacity(0.75))
+                                .frame(height: 6)
+                        }
+                    }
+
+                    HStack {
+                        Text("15-MIN PARIMUTUEL RACE")
+                            .font(SalonTheme.mono(10.5))
+                            .foregroundStyle(SalonTheme.stone)
+                        Spacer()
+                        Text("6 RUNNERS · 2× LADDER")
+                            .font(SalonTheme.mono(10.5))
+                            .foregroundStyle(SalonTheme.ash)
+                    }
+                }
+                .padding(18)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color(red: 0.08, green: 0.08, blue: 0.09))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(SalonTheme.gold.opacity(0.32), lineWidth: 0.8)
+                )
+                .opacity(0.88)
 
                 Spacer(minLength: 28)
             }

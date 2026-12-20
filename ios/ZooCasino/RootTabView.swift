@@ -26,6 +26,7 @@ enum ZooMenuDestination: String, Identifiable {
 struct RootTabView: View {
     @Environment(CasinoStore.self) private var store
     @State private var selectedTab: ZooTab = .games
+    @State private var activeGame: ZooGameKind? = nil
     @State private var menuOpen: Bool = false
 
     var body: some View {
@@ -37,7 +38,7 @@ struct RootTabView: View {
 
                 Group {
                     switch selectedTab {
-                    case .games: GamesScreen()
+                    case .games: GamesScreen(activeGame: $activeGame)
                     case .vault: VaultScreen()
                     }
                 }
@@ -145,6 +146,11 @@ struct RootTabView: View {
                     let active = selectedTab == tab
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        if tab == .games {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                activeGame = nil
+                            }
+                        }
                         selectedTab = tab
                     } label: {
                         VStack(spacing: 4) {

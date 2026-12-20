@@ -138,6 +138,8 @@ struct SalonScreen: View {
 
     private var roundMetricsStrip: some View {
         let round = store.currentRound
+        let hitPct = min(100.0, (Double(round.total_tickets) / 50.0) * 100.0)
+        let hitText = hitPct >= 10 ? String(format: "%.0f%%", hitPct) : String(format: "%.1f%%", hitPct)
         return HStack(spacing: 10) {
             metricTile(
                 label: "1 ANML",
@@ -150,10 +152,10 @@ struct SalonScreen: View {
                 detail: "\(round.total_tickets) tickets"
             )
             metricTile(
-                label: "BURNED",
-                value: ZooFormat.erthWhole(round.roundBurnedValue),
-                detail: "ERTH",
-                accent: SalonTheme.oxbloodBright
+                label: "HIT ODDS",
+                value: hitText,
+                detail: "jackpot",
+                accent: SalonTheme.goldLight
             )
         }
     }
@@ -252,15 +254,6 @@ struct SalonScreen: View {
                         .font(SalonTheme.tabular(11.5, weight: .medium))
                         .foregroundStyle(SalonTheme.gold)
                 }
-
-                HStack(spacing: 4) {
-                    Image(systemName: "flame.fill")
-                        .font(.system(size: 9))
-                        .foregroundStyle(SalonTheme.oxbloodBright)
-                    Text("\(tier.burnPercentText) burn")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(SalonTheme.stone)
-                }
             }
             .padding(14)
             .frame(width: 142)
@@ -291,11 +284,6 @@ struct SalonScreen: View {
                 detailRow(
                     "Ticket #\(next.ticketIndex)",
                     "\(next.anmlLabel) ANML · \(ZooFormat.erth(next.priceUerth)) ERTH"
-                )
-                detailRow(
-                    "Burn (\(next.burnPercentText))",
-                    "\(ZooFormat.erth(next.burnUerth)) ERTH",
-                    valueColor: SalonTheme.oxbloodBright
                 )
                 detailRow(
                     "Win Share",
