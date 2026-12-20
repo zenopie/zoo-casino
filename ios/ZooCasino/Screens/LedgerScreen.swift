@@ -178,7 +178,7 @@ struct LedgerScreen: View {
                             .tracking(1.8)
                             .foregroundStyle(SalonTheme.gold)
                         Spacer()
-                        Text("10% · 15%")
+                        Text("10%")
                             .font(SalonTheme.mono(10.5, weight: .semibold))
                             .foregroundStyle(SalonTheme.stone)
                     }
@@ -281,7 +281,7 @@ struct LedgerScreen: View {
                     .foregroundStyle(SalonTheme.emeraldAccent)
             }
 
-            mathRow("Ticket Price", "Base × 2^(k−1)  (1 · 2 · 4 · 8 ANML)")
+            mathRow("Ticket Price", "#1 FREE · then 1 · 2 · 4 · 8 ANML")
             mathRow("Your Win Share", "your tickets / total tickets")
             mathRow("Jackpot Trigger", "min(tickets, N) / N   [N = max(50, humans)]")
 
@@ -289,16 +289,10 @@ struct LedgerScreen: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 splitBarRow(
-                    title: "TICKET #1",
+                    title: "ALL PAID TICKETS",
                     burnPct: 10.0,
-                    jackpotPct: 58.5,
-                    weeklyPct: 31.5
-                )
-                splitBarRow(
-                    title: "TICKET #2+",
-                    burnPct: 15.0,
-                    jackpotPct: 55.25,
-                    weeklyPct: 29.75
+                    jackpotPct: 70.0,
+                    weeklyPct: 20.0
                 )
                 splitBarRow(
                     title: "CARETAKER",
@@ -309,9 +303,9 @@ struct LedgerScreen: View {
             }
 
             HStack(spacing: 12) {
-                legendDot(SalonTheme.oxbloodBright, "Burn (ERTH)")
-                legendDot(SalonTheme.gold, "Jackpot (65%)")
-                legendDot(SalonTheme.emeraldAccent, "Minis (35%)")
+                legendDot(SalonTheme.oxbloodBright, "Burn (10%)")
+                legendDot(SalonTheme.gold, "Jackpot (70%)")
+                legendDot(SalonTheme.emeraldAccent, "Minis (20%)")
             }
             .padding(.top, 2)
 

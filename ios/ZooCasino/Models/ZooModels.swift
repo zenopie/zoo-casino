@@ -466,8 +466,16 @@ struct EscalatorTier: Identifiable, Equatable {
     let owned: Bool
     let isNextToBuy: Bool
 
+    var isFree: Bool {
+        priceUanml == 0
+    }
+
+    var priceDisplay: String {
+        isFree ? "FREE" : "\(ZooFormat.anml(priceUanml)) ANML"
+    }
+
     var anmlLabel: String {
-        ZooFormat.anmlMultiple(bps: anmlMultipleBps)
+        isFree ? "FREE" : ZooFormat.anmlMultiple(bps: anmlMultipleBps)
     }
 
     var title: String {
@@ -541,9 +549,12 @@ enum ZooFormat {
         return fmt.string(from: NSNumber(value: value)) ?? "1"
     }
 
-    /// Exact doubling pricing matching the CosmWasm contract (`base * 2^(k-1)` in uanml).
+    /// Weekly Lottery pricing: Ticket #1 is FREE (0 ANML), then doubles from Ticket #2 (`base * 2^(k-2)`).
     static func steppedTier(basePriceUanml: UInt64, ticketIndex: Int) -> (anmlMultipleBps: UInt64, priceUanml: UInt64) {
-        let shift = UInt64(max(0, min(20, ticketIndex - 1)))
+        if ticketIndex <= 1 {
+            return (0, 0)
+        }
+        let shift = UInt64(max(0, min(20, ticketIndex - 2)))
         let mult = UInt64(1) << shift
         let multBps = mult.multipliedReportingOverflow(by: 10_000).partialValue
         let price = basePriceUanml.multipliedReportingOverflow(by: mult).partialValue

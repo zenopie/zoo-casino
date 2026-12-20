@@ -77,9 +77,9 @@ struct VaultScreen: View {
                             .tracking(1.6)
                             .foregroundStyle(SalonTheme.goldLight)
                     }
-                    Text("\(ZooFormat.anml(ticket.paidValue)) ANML  ·  Shielded entry")
+                    Text(ticket.paidValue == 0 ? "FREE  ·  Shielded entry" : "\(ZooFormat.anml(ticket.paidValue)) ANML  ·  Shielded entry")
                         .font(SalonTheme.tabular(12, weight: .medium))
-                        .foregroundStyle(SalonTheme.ivory)
+                        .foregroundStyle(ticket.paidValue == 0 ? SalonTheme.emeraldAccent : SalonTheme.ivory)
                 }
 
                 Spacer()

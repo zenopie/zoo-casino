@@ -156,12 +156,12 @@ struct SalonScreen: View {
         let round = store.currentRound
         let hitPct = min(100.0, (Double(round.total_tickets) / 50.0) * 100.0)
         let hitText = hitPct >= 10 ? String(format: "%.0f%%", hitPct) : String(format: "%.1f%%", hitPct)
-        let spotDetail = store.liveOneAnmlUerth.map { "≈ \(ZooFormat.erthWhole($0)) ERTH" } ?? "base"
         return HStack(spacing: 10) {
             metricTile(
                 label: "TICKET #1",
-                value: "\(ZooFormat.anml(store.basePriceUanml)) ANML",
-                detail: spotDetail
+                value: "FREE",
+                detail: "1 per human",
+                accent: SalonTheme.emeraldAccent
             )
             metricTile(
                 label: "PLAYERS",
@@ -321,13 +321,16 @@ struct SalonScreen: View {
                             .padding(.vertical, 3)
                             .background(SalonTheme.emeraldAccent.opacity(0.14), in: Capsule())
                     } else if inSelectedBundle {
-                        Text(tier.isNextToBuy && store.clampedTicketQuantity == 1 ? "NEXT" : "IN BAG")
+                        Text(tier.isFree ? "FREE" : (tier.isNextToBuy && store.clampedTicketQuantity == 1 ? "NEXT" : "IN BAG"))
                             .font(SalonTheme.smallCaps(8.5, weight: .bold))
                             .tracking(1.2)
                             .foregroundStyle(SalonTheme.obsidian)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .background(SalonTheme.goldMetallic, in: Capsule())
+                            .background(
+                                tier.isFree ? AnyShapeStyle(SalonTheme.emeraldAccent) : AnyShapeStyle(SalonTheme.goldMetallic),
+                                in: Capsule()
+                            )
                     }
                 }
 
@@ -336,9 +339,9 @@ struct SalonScreen: View {
                         .font(SalonTheme.smallCaps(9.5, weight: .semibold))
                         .tracking(1.5)
                         .foregroundStyle(SalonTheme.stone)
-                    Text("\(ZooFormat.anml(tier.priceUanml)) ANML")
+                    Text(tier.priceDisplay)
                         .font(SalonTheme.displaySerif(19, weight: .semibold))
-                        .foregroundStyle(SalonTheme.ivory)
+                        .foregroundStyle(tier.isFree ? SalonTheme.emeraldAccent : SalonTheme.ivory)
                     Text("Ticket #\(tier.ticketIndex)")
                         .font(SalonTheme.tabular(11, weight: .medium))
                         .foregroundStyle(SalonTheme.gold)
@@ -419,7 +422,8 @@ struct SalonScreen: View {
 
                 detailRow(
                     ticketRangeLabel,
-                    "\(ZooFormat.anml(totalUanml)) ANML"
+                    totalUanml == 0 ? "FREE" : "\(ZooFormat.anml(totalUanml)) ANML",
+                    valueColor: totalUanml == 0 ? SalonTheme.emeraldAccent : SalonTheme.ivory
                 )
                 detailRow(
                     "Win Share",
@@ -464,7 +468,9 @@ struct SalonScreen: View {
                 SalonGoldButton(
                     title: store.wallet == nil
                         ? "Connect Earth Wallet"
-                        : "Buy \(qty == 1 ? "Ticket #\(next.ticketIndex)" : "\(qty) Tickets") · \(ZooFormat.anml(totalUanml)) ANML"
+                        : totalUanml == 0
+                            ? "Claim Free Ticket #1"
+                            : "Buy \(qty == 1 ? "Ticket #\(next.ticketIndex)" : "\(qty) Tickets") · \(ZooFormat.anml(totalUanml)) ANML"
                 ) {
                     store.acquireNextTicket()
                 }

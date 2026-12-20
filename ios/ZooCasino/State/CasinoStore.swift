@@ -97,7 +97,7 @@ final class CasinoStore {
         let count = max(6, min(12, nextTicketIndex + 5))
         return (1 ... count).map { idx in
             let (multBps, price) = ZooFormat.steppedTier(basePriceUanml: basePriceUanml, ticketIndex: idx)
-            let burnBps = idx == 1 ? 1_000 : 1_500
+            let burnBps = idx <= 1 ? 0 : 1_000
             let burn = (price * UInt64(burnBps)) / 10_000
             return EscalatorTier(
                 ticketIndex: idx,
@@ -120,7 +120,7 @@ final class CasinoStore {
         let end = min(12, start + clampedTicketQuantity - 1)
         return (start ... end).map { idx in
             let (multBps, price) = ZooFormat.steppedTier(basePriceUanml: basePriceUanml, ticketIndex: idx)
-            let burnBps = idx == 1 ? 1_000 : 1_500
+            let burnBps = idx <= 1 ? 0 : 1_000
             let burn = (price * UInt64(burnBps)) / 10_000
             return EscalatorTier(
                 ticketIndex: idx,
@@ -332,7 +332,7 @@ final class CasinoStore {
         }
 
         let netUanml = totalPaidUanml > totalBurnUanml ? totalPaidUanml - totalBurnUanml : 0
-        let toJP = (netUanml * 6_500) / 10_000
+        let toJP = min(netUanml, (totalPaidUanml * 7_000) / 10_000)
         let toMini = netUanml - toJP
         let spotUerth = Double(liveOneAnmlUerth ?? 86_651_354_645)
         let burnedErthUerth = UInt64((Double(totalBurnUanml) / ZooFormat.micro) * spotUerth)
@@ -708,7 +708,7 @@ final class CasinoStore {
         let extraPaid = existingTickets.reduce(UInt64(0)) { $0 + $1.paidValue }
         let extraBurnAnml = existingTickets.reduce(UInt64(0)) { $0 + $1.burnedValue }
         let extraNet = extraPaid > extraBurnAnml ? extraPaid - extraBurnAnml : 0
-        let extraJP = (extraNet * 6_500) / 10_000
+        let extraJP = min(extraNet, (extraPaid * 7_000) / 10_000)
         let extraMini = extraNet - extraJP
         let extraBurnErth = UInt64((Double(extraBurnAnml) / ZooFormat.micro) * Double(oneAnmlUerth))
 

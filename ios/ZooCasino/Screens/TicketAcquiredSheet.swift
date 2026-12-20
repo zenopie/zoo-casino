@@ -42,7 +42,7 @@ struct TicketAcquiredSheet: View {
                         .foregroundStyle(SalonTheme.ivory)
                         .multilineTextAlignment(.center)
 
-                        Text("Round \(event.roundID) · \(ZooFormat.anml(event.paidUanml)) ANML")
+                        Text(event.paidUanml == 0 ? "Round \(event.roundID) · Free Entry" : "Round \(event.roundID) · \(ZooFormat.anml(event.paidUanml)) ANML")
                             .font(.system(size: 13.5))
                             .foregroundStyle(SalonTheme.stone)
 
@@ -50,8 +50,10 @@ struct TicketAcquiredSheet: View {
                             .padding(.horizontal, 18)
 
                         VStack(spacing: 8) {
-                            row("Paid", "\(ZooFormat.anml(event.paidUanml)) ANML")
-                            row("ERTH Burn Swap", "\(ZooFormat.anml(event.burnedUanml)) ANML", accent: SalonTheme.oxbloodBright)
+                            row("Paid", event.paidUanml == 0 ? "FREE" : "\(ZooFormat.anml(event.paidUanml)) ANML", accent: event.paidUanml == 0 ? SalonTheme.emeraldAccent : SalonTheme.ivory)
+                            if event.burnedUanml > 0 {
+                                row("ERTH Burn Swap", "\(ZooFormat.anml(event.burnedUanml)) ANML", accent: SalonTheme.oxbloodBright)
+                            }
                             row("Payout", "Shielded ANML")
                             row("Tx", String(event.txHash.prefix(16)))
                         }
