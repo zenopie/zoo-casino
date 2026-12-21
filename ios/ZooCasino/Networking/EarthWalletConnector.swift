@@ -73,6 +73,20 @@ final class EarthWalletConnector {
         return buildURL(action: "vote_caretaker", params: params)
     }
 
+    func makeSweepCaretakerURL(contract: String) -> URL? {
+        let nonce = UUID().uuidString.prefix(12).lowercased()
+        pendingStateNonce = nonce
+        let msg = "{\"sweep_caretaker\":{}}"
+        return buildURL(action: "execute_contract", params: [
+            "app": Self.appName,
+            "callback": Self.callbackURL,
+            "state": nonce,
+            "contract": contract,
+            "title": "Claim Caretaker Rewards",
+            "msg": msg,
+        ])
+    }
+
     func makeSettleLotteryURL(contract: String, roundID: UInt64, drandRound: UInt64, signatureHex: String) -> URL? {
         let nonce = UUID().uuidString.prefix(12).lowercased()
         pendingStateNonce = nonce

@@ -25,6 +25,7 @@ final class CasinoStore {
     var liveOneAnmlUerth: UInt64? = nil
     var caretakerSharePercent: Double = 0.0
     var caretakerHourlyErth: Double = 0.0
+    var caretakerAccumulatedUerth: UInt64 = 0
 
     /// Selected ticket tier being previewed on The Escalator (1-indexed).
     var previewTierIndex: Int = 1
@@ -204,6 +205,7 @@ final class CasinoStore {
         if let optID = config.caretakerOptionID,
            let ct = await client.fetchCaretakerOptionShare(optionID: optID) {
             caretakerSharePercent = ct.voteSharePercent
+            caretakerAccumulatedUerth = ct.accumulatedUerth
             // Caretaker issues 3,600 ERTH/hour total across all options.
             caretakerHourlyErth = 3_600.0 * (ct.voteSharePercent / 100.0)
         }
@@ -426,6 +428,15 @@ final class CasinoStore {
         )
     }
 
+    var pendingCaretakerUerth: UInt64 {
+        max(ledgerStats.caretakerPendingValue, caretakerAccumulatedUerth)
+    }
+
+    var pendingCaretakerAnmlEstimate: Double? {
+        guard pendingCaretakerUerth > 0, let spot = liveOneAnmlUerth, spot > 0 else { return nil }
+        return Double(pendingCaretakerUerth) / Double(spot)
+    }
+
     func openCaretakerVoteInWallet() {
         let url = connector.makeVoteCaretakerURL(optionID: config.caretakerOptionID)
         if connector.isEarthWalletInstalled {
@@ -433,6 +444,58 @@ final class CasinoStore {
         } else {
             bannerMessage = "Install Earth Wallet to vote."
         }
+    }
+
+    func claimPendingCaretakerRewards() {
+        if !isPreviewMode, config.isLiveContractConfigured, wallet?.isSandboxDemo != true {
+            let url = connector.makeSweepCaretakerURL(contract: config.contractAddress)
+            if connector.isEarthWalletInstalled {
+                connector.open(url)
+            } else {
+                bannerMessage = "Install Earth Wallet to claim rewards."
+            }
+            return
+        }
+
+        // Sandbox preview: sweep pending ERTH into ANML (80% Jackpot, 20% Mini Prizes).
+        let pending = pendingCaretakerUerth
+        guard pending > 0 else {
+            bannerMessage = "No pending Caretaker rewards to claim yet."
+            return
+        }
+        let spot = Double(liveOneAnmlUerth ?? 86_651_354_645)
+        let swappedUanml = UInt64((Double(pending) / max(1.0, spot)) * ZooFormat.micro)
+        let toJP = (swappedUanml * 8_000) / 10_000
+        let toMini = swappedUanml - toJP
+        currentRound = RoundSnapshot(
+            round_id: currentRound.round_id,
+            started_at: currentRound.started_at,
+            ends_at: currentRound.ends_at,
+            target_drand_round: currentRound.target_drand_round,
+            base_price_uanml: currentRound.base_price_uanml,
+            grand_jackpot_uanml: String(currentRound.grandJackpotValue + toJP),
+            guaranteed_pool_uanml: String(currentRound.guaranteedPoolValue + toMini),
+            round_burned_uerth: currentRound.round_burned_uerth,
+            caretaker_inflow_uanml: String(currentRound.caretakerInflowValue + swappedUanml),
+            total_tickets: currentRound.total_tickets,
+            unique_humans: currentRound.unique_humans,
+            settled: currentRound.settled,
+            jackpot_won: currentRound.jackpot_won,
+            randomness_hex: currentRound.randomness_hex,
+            winners: currentRound.winners
+        )
+        ledgerStats = LedgerStatsPayload(
+            current_round_id: ledgerStats.current_round_id,
+            total_erth_burned_uerth: ledgerStats.total_erth_burned_uerth,
+            total_prizes_paid_uanml: ledgerStats.total_prizes_paid_uanml,
+            total_caretaker_received_uanml: String(ledgerStats.totalCaretakerValue + swappedUanml),
+            total_tickets_sold: ledgerStats.total_tickets_sold,
+            current_grand_jackpot_uanml: currentRound.grand_jackpot_uanml,
+            caretaker_option_id: ledgerStats.caretaker_option_id,
+            caretaker_pending_uerth: "0"
+        )
+        caretakerAccumulatedUerth = 0
+        bannerMessage = "Claimed & swapped \(ZooFormat.anml(swappedUanml)) ANML into the prize pool."
     }
 
     // MARK: - Settle Lottery & Zoo Derby Actions

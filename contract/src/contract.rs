@@ -43,6 +43,7 @@ const MAX_LUCKY_MINI_WINNERS: usize = 5;
 
 pub(crate) const REPLY_BURN_SWAP: u64 = 1;
 const REPLY_CARETAKER_SWAP: u64 = 2;
+const REPLY_CARETAKER_CLAIM: u64 = 3;
 
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn instantiate(
@@ -302,9 +303,34 @@ pub fn execute(
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn reply(
     deps: DepsMut<EarthCustomQuery>,
-    _env: Env,
+    env: Env,
     msg: Reply,
 ) -> Result<Response<EarthCustomMsg>, ContractError> {
+    if msg.id == REPLY_CARETAKER_CLAIM {
+        let config = CONFIG.load(deps.storage)?;
+        let erth_bal = deps
+            .querier
+            .query_balance(&env.contract.address, &config.erth_denom)?
+            .amount;
+        if erth_bal.is_zero() {
+            return Ok(Response::new().add_attribute("action", "caretaker_claim_empty"));
+        }
+        return Ok(Response::new()
+            .add_message(msg_deposit_to_vault(config.erth_denom.clone(), erth_bal.u128()))
+            .add_submessage(SubMsg::reply_on_success(
+                msg_swap_vault(
+                    config.erth_denom,
+                    erth_bal.u128(),
+                    config.anml_denom,
+                    1,
+                    false,
+                ),
+                REPLY_CARETAKER_SWAP,
+            ))
+            .add_attribute("action", "caretaker_claim_swapping")
+            .add_attribute("swapped_caretaker_uerth", erth_bal.to_string()));
+    }
+
     let swap_data = decode_swap_reply(&msg.result)?;
     let out_amt = swap_data
         .amount
@@ -742,34 +768,16 @@ fn execute_sweep_caretaker(
         .caretaker_option_id
         .ok_or(ContractError::NoCaretakerOption {})?;
 
-    let mut resp = Response::new()
+    // 1. Claim newly accrued Caretaker ERTH first; REPLY_CARETAKER_CLAIM then
+    //    deposits the contract's full ERTH balance into wasm_vault and swaps it
+    //    into ANML inside the same atomic transaction.
+    Ok(Response::new()
+        .add_submessage(SubMsg::reply_on_success(
+            msg_claim_caretaker(env.contract.address.as_str(), option_id),
+            REPLY_CARETAKER_CLAIM,
+        ))
         .add_attribute("action", "sweep_caretaker")
-        .add_attribute("caretaker_option_id", option_id.to_string());
-
-    // 1. Convert any ERTH already received from Caretaker Option #2 into ANML inside wasm_vault.
-    let erth_bal = deps
-        .querier
-        .query_balance(&env.contract.address, &config.erth_denom)?
-        .amount;
-    if !erth_bal.is_zero() {
-        resp = resp
-            .add_message(msg_deposit_to_vault(config.erth_denom.clone(), erth_bal.u128()))
-            .add_submessage(SubMsg::reply_on_success(
-                msg_swap_vault(
-                    config.erth_denom,
-                    erth_bal.u128(),
-                    config.anml_denom,
-                    1,
-                    false,
-                ),
-                REPLY_CARETAKER_SWAP,
-            ))
-            .add_attribute("swapped_caretaker_uerth", erth_bal.to_string());
-    }
-
-    // 2. Claim any newly accrued Caretaker ERTH so it is ready for the next sweep/settlement.
-    resp = resp.add_message(msg_claim_caretaker(env.contract.address.as_str(), option_id));
-    Ok(resp)
+        .add_attribute("caretaker_option_id", option_id.to_string()))
 }
 
 fn execute_settle_round(
@@ -962,18 +970,23 @@ fn execute_settle_round(
     stats.total_prizes_paid_uanml += total_paid_this_round;
     STATS.save(deps.storage, &stats)?;
 
-    if let Some(opt_id) = config.caretaker_option_id {
-        payout_msgs.push(msg_claim_caretaker(env.contract.address.as_str(), opt_id));
-    }
-
-    Ok(Response::new()
+    let mut resp = Response::new()
         .add_messages(payout_msgs)
         .add_attribute("action", "settle_round")
         .add_attribute("settled_round_id", round_id.to_string())
         .add_attribute("next_round_id", next_round_id.to_string())
         .add_attribute("jackpot_won", jackpot_won.to_string())
         .add_attribute("total_paid_uanml", total_paid_this_round.to_string())
-        .add_attribute("rollover_jackpot_uanml", rollover_jackpot.to_string()))
+        .add_attribute("rollover_jackpot_uanml", rollover_jackpot.to_string());
+
+    if let Some(opt_id) = config.caretaker_option_id {
+        resp = resp.add_submessage(SubMsg::reply_on_success(
+            msg_claim_caretaker(env.contract.address.as_str(), opt_id),
+            REPLY_CARETAKER_CLAIM,
+        ));
+    }
+
+    Ok(resp)
 }
 
 fn execute_set_caretaker_option(
@@ -1886,11 +1899,7 @@ mod tests {
         )
         .unwrap();
 
-        deps.querier
-            .base
-            .bank
-            .update_balance(env.contract.address.as_str(), vec![coin(100_000_000, "uerth")]);
-
+        // 1. SweepCaretaker claims Caretaker ERTH first via REPLY_CARETAKER_CLAIM.
         let res = execute(
             deps.as_mut(),
             env.clone(),
@@ -1898,9 +1907,31 @@ mod tests {
             ExecuteMsg::SweepCaretaker {},
         )
         .unwrap();
-        assert_eq!(res.messages.len(), 3); // DepositToVault + SwapVault(uerth->uanml) + MsgClaimAllocation
+        assert_eq!(res.messages.len(), 1);
+        assert_eq!(res.messages[0].id, REPLY_CARETAKER_CLAIM);
 
-        // Deliver swap reply (100 ERTH -> 1_150_000 uanml) -> 80% jackpot (920_000), 20% weekly (230_000)
+        // 2. Simulate x/allocation paying out 100 ERTH to the contract, then deliver claim reply.
+        deps.querier
+            .base
+            .bank
+            .update_balance(env.contract.address.as_str(), vec![coin(100_000_000, "uerth")]);
+
+        #[allow(deprecated)]
+        let claim_reply = Reply {
+            id: REPLY_CARETAKER_CLAIM,
+            payload: Binary::default(),
+            gas_used: 0,
+            result: SubMsgResult::Ok(cosmwasm_std::SubMsgResponse {
+                events: vec![],
+                data: None,
+                msg_responses: vec![],
+            }),
+        };
+        let swap_res = reply(deps.as_mut(), env.clone(), claim_reply).unwrap();
+        assert_eq!(swap_res.messages.len(), 2); // DepositToVault + SwapVault(uerth->uanml)
+        assert_eq!(swap_res.messages[1].id, REPLY_CARETAKER_SWAP);
+
+        // 3. Deliver swap reply (100 ERTH -> 1_150_000 uanml) -> 80% jackpot (920_000), 20% weekly (230_000)
         reply(
             deps.as_mut(),
             env.clone(),

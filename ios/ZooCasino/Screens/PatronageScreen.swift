@@ -8,19 +8,6 @@ import SwiftUI
 struct PatronageScreen: View {
     @Environment(CasinoStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var simulatedCaretakerPercent: Double = 5.0
-
-    private var weeklyEmissionErth: Double { 604_800.0 } // 1 ERTH/sec * 7 days
-    private var projectedWeeklyInflowErth: Double {
-        weeklyEmissionErth * (simulatedCaretakerPercent / 100.0)
-    }
-
-    private var projectedWeeklyInflowAnml: Double? {
-        guard let spot = store.liveOneAnmlUerth, spot > 0 else { return nil }
-        let erthPerAnml = Double(spot) / ZooFormat.micro
-        guard erthPerAnml > 0 else { return nil }
-        return projectedWeeklyInflowErth / erthPerAnml
-    }
 
     var body: some View {
         ZStack {
@@ -44,114 +31,113 @@ struct PatronageScreen: View {
                         }
                     }
 
-                // Hero Caretaker Card
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(SalonTheme.baizeGradient)
-                    ArtDecoFrame(cornerInset: 12, borderOpacity: 0.55)
-                        .padding(7)
+                    // Hero Caretaker Card
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(SalonTheme.baizeGradient)
+                        ArtDecoFrame(cornerInset: 12, borderOpacity: 0.55)
+                            .padding(7)
 
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack {
+                                Text("CARETAKER SHARE")
+                                    .font(SalonTheme.smallCaps(9.5, weight: .semibold))
+                                    .tracking(1.8)
+                                    .foregroundStyle(SalonTheme.gold)
+                                Spacer()
+                                if let optID = store.ledgerStats.caretaker_option_id ?? store.config.caretakerOptionID {
+                                    Text("OPTION #\(optID)")
+                                        .font(SalonTheme.mono(11, weight: .semibold))
+                                        .foregroundStyle(SalonTheme.goldLight)
+                                }
+                            }
+
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(String(format: "%.1f%%", store.caretakerSharePercent))
+                                    .font(SalonTheme.displaySerif(40, weight: .medium))
+                                    .foregroundStyle(SalonTheme.goldMetallic)
+                                Text("of votes")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(SalonTheme.ivory.opacity(0.8))
+                            }
+
+                            SalonDivider()
+
+                            HStack {
+                                statCol("THIS ROUND", "\(ZooFormat.anml(store.currentRound.caretakerInflowValue)) ANML")
+                                Spacer()
+                                statCol("LIFETIME", "\(ZooFormat.anml(store.ledgerStats.totalCaretakerValue)) ANML")
+                            }
+                        }
+                        .padding(20)
+                    }
+
+                    // Pending Caretaker Rewards Card (Claims & Swaps to ANML in one tx)
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
-                            Text("CARETAKER SHARE")
-                                .font(SalonTheme.smallCaps(9.5, weight: .semibold))
+                            Text("PENDING REWARDS")
+                                .font(SalonTheme.smallCaps(10, weight: .semibold))
                                 .tracking(1.8)
                                 .foregroundStyle(SalonTheme.gold)
                             Spacer()
-                            if let optID = store.ledgerStats.caretaker_option_id ?? store.config.caretakerOptionID {
-                                Text("OPTION #\(optID)")
-                                    .font(SalonTheme.mono(11, weight: .semibold))
-                                    .foregroundStyle(SalonTheme.goldLight)
-                            }
+                            Text("80% JACKPOT · 20% MINIS")
+                                .font(SalonTheme.smallCaps(8.5, weight: .semibold))
+                                .tracking(1.2)
+                                .foregroundStyle(SalonTheme.stone)
                         }
 
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(String(format: "%.1f%%", store.caretakerSharePercent))
-                                .font(SalonTheme.displaySerif(40, weight: .medium))
-                                .foregroundStyle(SalonTheme.goldMetallic)
-                            Text("of votes")
-                                .font(.system(size: 13))
-                                .foregroundStyle(SalonTheme.ivory.opacity(0.8))
+                            Text("\(ZooFormat.erth(store.pendingCaretakerUerth)) ERTH")
+                                .font(SalonTheme.displaySerif(26, weight: .semibold))
+                                .foregroundStyle(SalonTheme.ivory)
+                            if let estAnml = store.pendingCaretakerAnmlEstimate {
+                                Text(String(format: "≈ %.2f ANML", estAnml))
+                                    .font(SalonTheme.tabular(12, weight: .semibold))
+                                    .foregroundStyle(SalonTheme.goldLight)
+                            }
                         }
 
-                        SalonDivider()
-
-                        HStack {
-                            statCol("THIS ROUND", "\(ZooFormat.anml(store.currentRound.caretakerInflowValue)) ANML")
-                            Spacer()
-                            statCol("LIFETIME", "\(ZooFormat.anml(store.ledgerStats.totalCaretakerValue)) ANML")
-                        }
-                    }
-                    .padding(20)
-                }
-
-                // Interactive Patronage Simulator
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text("SIMULATOR")
-                            .font(SalonTheme.smallCaps(10, weight: .semibold))
-                            .tracking(1.8)
-                            .foregroundStyle(SalonTheme.gold)
-                        Spacer()
-                        Text(String(format: "%.0f%%", simulatedCaretakerPercent))
-                            .font(SalonTheme.tabular(12, weight: .semibold))
+                        Button {
+                            store.claimPendingCaretakerRewards()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 13, weight: .semibold))
+                                Text("CLAIM PENDING REWARDS")
+                                    .font(SalonTheme.smallCaps(11, weight: .bold))
+                                    .tracking(1.6)
+                            }
                             .foregroundStyle(SalonTheme.goldLight)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(SalonTheme.baizeDeep.opacity(0.55))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(SalonTheme.gold.opacity(0.65), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(18)
+                    .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(SalonTheme.goldDim.opacity(0.55), lineWidth: 0.7)
+                    )
+
+                    SalonGoldButton(
+                        title: "Vote in Earth Wallet"
+                    ) {
+                        store.openCaretakerVoteInWallet()
                     }
 
-                    Slider(value: $simulatedCaretakerPercent, in: 1 ... 25, step: 1)
-                        .tint(SalonTheme.gold)
-
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("WEEKLY BOOST")
-                                .font(SalonTheme.smallCaps(9, weight: .semibold))
-                                .tracking(1.4)
-                                .foregroundStyle(SalonTheme.ash)
-                            if let anml = projectedWeeklyInflowAnml {
-                                Text(String(format: "+%.1f ANML", anml))
-                                    .font(SalonTheme.displaySerif(22, weight: .semibold))
-                                    .foregroundStyle(SalonTheme.ivory)
-                            } else {
-                                Text("+\(Int(projectedWeeklyInflowErth).formatted()) ERTH")
-                                    .font(SalonTheme.displaySerif(22, weight: .semibold))
-                                    .foregroundStyle(SalonTheme.ivory)
-                            }
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 3) {
-                            Text("JACKPOT (80%)")
-                                .font(SalonTheme.smallCaps(9, weight: .semibold))
-                                .tracking(1.4)
-                                .foregroundStyle(SalonTheme.ash)
-                            if let anml = projectedWeeklyInflowAnml {
-                                Text(String(format: "+%.1f ANML", anml * 0.8))
-                                    .font(SalonTheme.tabular(15, weight: .semibold))
-                                    .foregroundStyle(SalonTheme.goldLight)
-                            } else {
-                                Text("+\(Int(projectedWeeklyInflowErth * 0.8).formatted()) ERTH")
-                                    .font(SalonTheme.tabular(15, weight: .semibold))
-                                    .foregroundStyle(SalonTheme.goldLight)
-                            }
-                        }
-                    }
+                    Spacer(minLength: 28)
                 }
-                .padding(18)
-                .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(SalonTheme.goldDim.opacity(0.55), lineWidth: 0.7)
-                )
-
-                SalonGoldButton(
-                    title: "Vote in Earth Wallet"
-                ) {
-                    store.openCaretakerVoteInWallet()
-                }
-
-                Spacer(minLength: 28)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
             }
         }
     }
