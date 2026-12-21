@@ -181,7 +181,7 @@ struct ZooBadgeSpec {
             case 31: return ("Golden Eagle","IMPERIAL RUBY",     "bird.fill",          [0xFFE0CC, 0xE68867, 0x8F2D33], [0x541120, 0x26060D], 0xFFD2B8, 0xD6364E)
             case 32: return ("Moose",       "ROSE GOLD GARNET",  "pawprint.fill",      [0xFFDBD6, 0xDE7A7A, 0x85293A], [0x4D1120, 0x24060E], 0xFFC4C4, 0xD1435B)
             case 33: return ("Scorpion",    "VENETIAN EMERALD",  "bolt.fill",          [0xE6FFED, 0x4BD696, 0x17704B], [0x0D3D2A, 0x061E14], 0xB8FFD6, 0x3AD68F)
-            case 34: return ("Snow Leopard","GLACIER PLATINUM",  "snowflake",          [0xFFFFFF, 0xA8DCFF, 0x447BB0], [0x112B47, 0x081524], 0xDFF2FF, 0x6BB9FF)
+            case 34: return ("Monkey",      "GLACIER PLATINUM",  "snowflake",          [0xFFFFFF, 0xA8DCFF, 0x447BB0], [0x112B47, 0x081524], 0xDFF2FF, 0x6BB9FF)
             case 35: return ("Buffalo",     "OBSIDIAN GOLD",     "bolt.shield.fill",   [0xFFF2C2, 0xD9A938, 0x4A3A16], [0x1C1810, 0x0A0906], 0xFFE699, 0xE0B03B)
             case 36: return ("Walrus",      "MOLTEN AMBER",      "flame.fill",         [0xFFEDBA, 0xF08B2E, 0x993514], [0x451708, 0x210A03], 0xFFD68A, 0xF07824)
             case 37: return ("Polar Bear",  "ARCTIC DIAMOND",    "star.fill",          [0xFFFFFF, 0xC9E6FF, 0x6B95BD], [0x182C42, 0x0B1624], 0xF0F8FF, 0x99D1FF)
