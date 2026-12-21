@@ -171,7 +171,7 @@ struct ZooBadgeSpec {
             case 23: return ("Condor",      "18K ROSE GOLD",     "bird.fill",          [0xFFE2D4, 0xDB8E72, 0x874534], [0x331712, 0x1A0B08], 0xFFCDB8, 0xDB8467)
             case 24: return ("Bison",       "18K CRIMSON GOLD",  "shield.fill",        [0xFFE4C4, 0xD97B48, 0x822626], [0x381212, 0x1C0808], 0xFFCFA3, 0xD45242)
             case 25: return ("Manta",       "20K OCEAN GOLD",    "water.waves",        [0xF5F0C6, 0x5BBAD4, 0x26658A], [0x0D283B, 0x06141F], 0xCCF2FF, 0x45AED1)
-            case 26: return ("Shark",       "20K STEEL GOLD",    "fish.fill",          [0xFFF2CC, 0x9EB4CC, 0x435A73], [0x142233, 0x0A111A], 0xE6F0FA, 0x84A2C2)
+            case 26: return ("Marlin",      "20K STEEL GOLD",    "fish.fill",          [0xFFF2CC, 0x9EB4CC, 0x435A73], [0x142233, 0x0A111A], 0xE6F0FA, 0x84A2C2)
             case 27: return ("Sea Turtle",  "22K JADE GOLD",     "leaf.fill",          [0xF7F5C1, 0x62C78E, 0x22734B], [0x0F3623, 0x071C12], 0xCCF7DE, 0x4AC280)
             case 28: return ("Tiger",       "22K SOLAR GOLD",    "flame.fill",         [0xFFF0BA, 0xEB9B2F, 0x994D11], [0x3B1D08, 0x1E0D03], 0xFFDF85, 0xEB9226)
             case 29: return ("Grizzly",     "24K BRONZE GOLD",   "pawprint.fill",      [0xFFF2C9, 0xDBA24A, 0x8A5618], [0x331F0B, 0x1A0F05], 0xFFE29E, 0xDBA042)
