@@ -139,6 +139,9 @@ struct PatronageScreen: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 20)
             }
+            .refreshable {
+                await store.refresh()
+            }
         }
     }
 

@@ -60,9 +60,8 @@ struct WalletConnectSheet: View {
 
                 SalonDivider()
 
-                balanceRow("Public ERTH", "\(ZooFormat.erth(wallet.publicErthUerth)) ERTH")
-                balanceRow("Shielded ERTH", "\(ZooFormat.erth(wallet.shieldedErthUerth)) ERTH")
                 balanceRow("Shielded ANML", "\(ZooFormat.anml(wallet.shieldedAnmlUanml)) ANML")
+                balanceRow("Shielded ERTH", "\(ZooFormat.erth(wallet.shieldedErthUerth)) ERTH")
             }
             .padding(18)
             .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 14))
@@ -72,8 +71,8 @@ struct WalletConnectSheet: View {
             )
 
             if !wallet.isSandboxDemo {
-                SalonOutlineButton(title: "Refresh Session from Earth Wallet", icon: "arrow.clockwise") {
-                    store.connector.open(store.connector.makeConnectURL())
+                SalonOutlineButton(title: "Sync Balances from Earth Wallet", icon: "arrow.clockwise") {
+                    store.syncWalletBalances()
                 }
             }
 

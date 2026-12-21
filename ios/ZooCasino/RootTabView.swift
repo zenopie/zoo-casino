@@ -25,6 +25,7 @@ enum ZooMenuDestination: String, Identifiable {
 
 struct RootTabView: View {
     @Environment(CasinoStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: ZooTab = {
         #if targetEnvironment(simulator)
         if UserDefaults.standard.string(forKey: "demoTab") == "vault" {
@@ -63,6 +64,11 @@ struct RootTabView: View {
         }
         .task {
             await store.refresh()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await store.refresh() }
+            }
         }
         .sheet(isPresented: $menuOpen) {
             ZooMenuSheet()

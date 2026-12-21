@@ -327,6 +327,23 @@ final class CasinoStore {
         previewTierIndex = 1
     }
 
+    func syncWalletBalances() {
+        guard wallet?.isSandboxDemo != true else { return }
+        if connector.isEarthWalletInstalled {
+            connector.open(connector.makeSyncURL())
+        } else {
+            bannerMessage = "Install Earth Wallet to sync balances."
+        }
+    }
+
+    private func applyWalletBalances(shieldedErth: UInt64?, shieldedAnml: UInt64?) {
+        guard var session = wallet else { return }
+        if let erth = shieldedErth { session.shieldedErthUerth = erth }
+        if let anml = shieldedAnml { session.shieldedAnmlUanml = anml }
+        wallet = session
+        session.save()
+    }
+
     func acquireNextTicket() {
         guard let wallet else {
             showConnectSheet = true
@@ -732,7 +749,18 @@ final class CasinoStore {
             bannerMessage = nil
             Task { await refresh() }
 
-        case let .ticketSubmitted(txHash, roundID, ticketIndex):
+        case let .synced(session):
+            wallet = session
+            session.save()
+            bannerMessage = nil
+            Task { await refresh() }
+
+        case .revoked:
+            disconnectWallet()
+            bannerMessage = "Disconnected in Earth Wallet."
+
+        case let .ticketSubmitted(txHash, roundID, ticketIndex, erth, anml):
+            applyWalletBalances(shieldedErth: erth, shieldedAnml: anml)
             let tier = escalatorTiers.first(where: { $0.ticketIndex == ticketIndex }) ?? nextTierToBuy
             let qty = clampedTicketQuantity
             recordHighestBadgeTier(ticketIndex + max(0, qty - 1))
@@ -749,7 +777,8 @@ final class CasinoStore {
             ticketQuantity = 1
             Task { await refresh() }
 
-        case let .contractExecuted(action, txHash):
+        case let .contractExecuted(action, txHash, erth, anml):
+            applyWalletBalances(shieldedErth: erth, shieldedAnml: anml)
             bannerMessage = "\(action.replacingOccurrences(of: "_", with: " ").capitalized) sent (\(txHash.prefix(10))…)."
             Task { await refresh() }
 

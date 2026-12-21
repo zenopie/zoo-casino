@@ -30,6 +30,16 @@ final class EarthWalletConnector {
         ])
     }
 
+    func makeSyncURL() -> URL? {
+        let nonce = UUID().uuidString.prefix(12).lowercased()
+        pendingStateNonce = nonce
+        return buildURL(action: "sync", params: [
+            "app": Self.appName,
+            "callback": Self.callbackURL,
+            "state": nonce,
+        ])
+    }
+
     func makeEnterLotteryURL(
         contract: String,
         roundID: UInt64,
@@ -140,8 +150,10 @@ final class EarthWalletConnector {
 
     enum CallbackResult: Equatable {
         case connected(WalletSession)
-        case ticketSubmitted(txHash: String, roundID: UInt64, ticketIndex: Int)
-        case contractExecuted(action: String, txHash: String)
+        case synced(WalletSession)
+        case revoked
+        case ticketSubmitted(txHash: String, roundID: UInt64, ticketIndex: Int, shieldedErthUerth: UInt64?, shieldedAnmlUanml: UInt64?)
+        case contractExecuted(action: String, txHash: String, shieldedErthUerth: UInt64?, shieldedAnmlUanml: UInt64?)
         case cancelled(action: String)
         case error(message: String)
     }
@@ -157,7 +169,7 @@ final class EarthWalletConnector {
             uniquingKeysWith: { _, latest in latest }
         )
 
-        // Verify CSRF state nonce if one was initiated in this session.
+        // Verify CSRF state nonce if one was initiated in this session (allow unsolicited pushes from Earth Wallet's Connections menu when state is empty).
         if let expected = pendingStateNonce, let got = params["state"], !got.isEmpty, got != expected {
             return .error(message: "Wallet response state mismatch. Please retry.")
         }
@@ -166,6 +178,9 @@ final class EarthWalletConnector {
         let status = params["status"] ?? ""
         let action = params["action"] ?? ""
 
+        if status == "revoked" {
+            return .revoked
+        }
         if status == "cancelled" {
             return .cancelled(action: action)
         }
@@ -174,28 +189,42 @@ final class EarthWalletConnector {
         }
         guard status == "ok" else { return nil }
 
+        let updatedErth = params["shielded_erth_uerth"].flatMap(UInt64.init)
+        let updatedAnml = params["shielded_anml_uanml"].flatMap(UInt64.init)
+
         switch action {
-        case "connect":
+        case "connect", "sync":
             let session = WalletSession(
                 handle: params["handle"] ?? "",
                 registered: params["registered"] == "1",
                 address: params["address"] ?? "",
                 shieldedAddress: params["shielded_address"] ?? "",
-                publicErthUerth: UInt64(params["public_erth_uerth"] ?? "") ?? 0,
-                shieldedErthUerth: UInt64(params["shielded_erth_uerth"] ?? "") ?? 0,
-                shieldedAnmlUanml: UInt64(params["shielded_anml_uanml"] ?? "") ?? 0,
+                publicErthUerth: 0,
+                shieldedErthUerth: updatedErth ?? 0,
+                shieldedAnmlUanml: updatedAnml ?? 0,
                 isSandboxDemo: false
             )
-            return .connected(session)
+            return action == "sync" ? .synced(session) : .connected(session)
 
         case "enter_lottery":
             let txHash = params["txhash"] ?? ""
             let roundID = UInt64(params["round_id"] ?? "") ?? 0
             let ticketIndex = Int(params["ticket_index"] ?? "") ?? 1
-            return .ticketSubmitted(txHash: txHash, roundID: roundID, ticketIndex: ticketIndex)
+            return .ticketSubmitted(
+                txHash: txHash,
+                roundID: roundID,
+                ticketIndex: ticketIndex,
+                shieldedErthUerth: updatedErth,
+                shieldedAnmlUanml: updatedAnml
+            )
 
         case "execute_contract", "enter_derby":
-            return .contractExecuted(action: action, txHash: params["txhash"] ?? "")
+            return .contractExecuted(
+                action: action,
+                txHash: params["txhash"] ?? "",
+                shieldedErthUerth: updatedErth,
+                shieldedAnmlUanml: updatedAnml
+            )
 
         default:
             return nil
