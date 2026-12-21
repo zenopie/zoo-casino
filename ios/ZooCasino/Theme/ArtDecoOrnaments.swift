@@ -149,7 +149,7 @@ struct ZooBadgeSpec {
             case 5:  return ("Viper",       "SMOKED PEWTER",     "bolt.fill",          [0xC2CDD6, 0x7E8D9B, 0x45505C], [0x161B21, 0x0B0E12], 0xD4DEE8, 0x7E8D9B)
             case 6:  return ("Badger",      "FORGED STEEL",      "shield.fill",        [0xCFD8E3, 0x8A99AB, 0x4E5B6B], [0x181E26, 0x0C1015], 0xDFE7F2, 0x8A99AB)
             case 7:  return ("Wild Boar",   "DUSK BRASS",        "moon.fill",          [0xE5CA8E, 0xB89652, 0x6E5524], [0x221C10, 0x120E08], 0xF2DBAA, 0xB89652)
-            case 8:  return ("Ocelot",      "OLIVE BRASS",       "eye.fill",           [0xC9D192, 0x8B964E, 0x4E5626], [0x1B1F10, 0x0E1008], 0xDCE3A8, 0x8B964E)
+            case 8:  return ("Koi",         "OLIVE BRASS",       "fish.fill",          [0xC9D192, 0x8B964E, 0x4E5626], [0x1B1F10, 0x0E1008], 0xDCE3A8, 0x8B964E)
             case 9:  return ("Jackal",      "OBSIDIAN COPPER",   "flame.fill",         [0xE6A182, 0xB55F3F, 0x692E1C], [0x26120D, 0x140806], 0xF4B79B, 0xC46A47)
             case 10: return ("Bighorn Ram", "BURNISHED BRONZE",  "sparkles",           [0xF2CD98, 0xCA8E4B, 0x7A4F22], [0x291B0E, 0x140D07], 0xFAE0B8, 0xCA8E4B)
 
@@ -167,7 +167,7 @@ struct ZooBadgeSpec {
 
             // ERA III: GOLD GUILD (21 - 30 · 20 to 29 ANML)
             case 21: return ("Cheetah",     "18K AMBER GOLD",    "bolt.circle.fill",   [0xFFEBB8, 0xE39F3B, 0x8F5814], [0x331E09, 0x1A0F04], 0xFFDC8A, 0xE69A32)
-            case 22: return ("Jaguar",      "18K EMERALD GOLD",  "pawprint.fill",      [0xF7F2C6, 0xCBB255, 0x3A8A6A], [0x11362A, 0x081C15], 0xF5ECAD, 0x52B88D)
+            case 22: return ("Bluefin Tuna","18K EMERALD GOLD",  "fish.fill",          [0xF7F2C6, 0xCBB255, 0x3A8A6A], [0x11362A, 0x081C15], 0xF5ECAD, 0x52B88D)
             case 23: return ("Condor",      "18K ROSE GOLD",     "bird.fill",          [0xFFE2D4, 0xDB8E72, 0x874534], [0x331712, 0x1A0B08], 0xFFCDB8, 0xDB8467)
             case 24: return ("Bison",       "18K CRIMSON GOLD",  "shield.fill",        [0xFFE4C4, 0xD97B48, 0x822626], [0x381212, 0x1C0808], 0xFFCFA3, 0xD45242)
             case 25: return ("Manta",       "20K OCEAN GOLD",    "water.waves",        [0xF5F0C6, 0x5BBAD4, 0x26658A], [0x0D283B, 0x06141F], 0xCCF2FF, 0x45AED1)
