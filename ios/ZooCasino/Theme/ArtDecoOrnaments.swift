@@ -342,29 +342,42 @@ struct MenagerieCrest: View {
                 }
             }
 
-            // Center emblem icon
-            VStack(spacing: size * 0.02) {
+            // Center emblem (Tier 1 Sovereign uses crown.fill; Tiers 2-50 use PhyloPic natural silhouettes)
+            let silhouetteName = String(format: "badge_animal_%02d", spec.tier)
+            let useSilhouette = spec.tier >= 2
+            let iconGradient = unlocked
+                ? LinearGradient(
+                    colors: [Color.white.opacity(0.96), spec.accentColor],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                : LinearGradient(
+                    colors: [SalonTheme.ash.opacity(0.65), SalonTheme.ash.opacity(0.35)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+            VStack(spacing: size * 0.015) {
                 if spec.hasCrownPip && size >= 44 {
                     Image(systemName: "crown.fill")
-                        .font(.system(size: size * 0.125, weight: .bold))
+                        .font(.system(size: size * 0.115, weight: .bold))
                         .foregroundStyle(unlocked ? spec.accentColor : SalonTheme.ash)
                 }
-                Image(systemName: spec.symbol)
-                    .font(.system(size: medalSize * (spec.hasCrownPip && size >= 44 ? 0.34 : 0.4), weight: .semibold))
-                    .foregroundStyle(
-                        unlocked
-                            ? LinearGradient(
-                                colors: [Color.white.opacity(0.95), spec.accentColor],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            : LinearGradient(
-                                colors: [SalonTheme.ash.opacity(0.65), SalonTheme.ash.opacity(0.35)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                    )
-                    .shadow(color: unlocked ? spec.glowColor : .clear, radius: size * 0.08)
+                if useSilhouette {
+                    let s = medalSize * (spec.hasCrownPip && size >= 44 ? 0.50 : 0.56)
+                    Image(silhouetteName)
+                        .renderingMode(.template)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: s, height: s)
+                        .foregroundStyle(iconGradient)
+                        .shadow(color: unlocked ? spec.glowColor : .clear, radius: size * 0.08)
+                } else {
+                    Image(systemName: spec.symbol)
+                        .font(.system(size: medalSize * 0.4, weight: .semibold))
+                        .foregroundStyle(iconGradient)
+                        .shadow(color: unlocked ? spec.glowColor : .clear, radius: size * 0.08)
+                }
             }
 
             // Tier cartouche pip at bottom rim when medium/large

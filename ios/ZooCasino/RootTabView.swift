@@ -254,8 +254,8 @@ struct ZooMenuSheet: View {
                     .padding(.horizontal, 8)
                 }
 
-                Text("Zoo Casino · earth-2")
-                    .font(SalonTheme.mono(11))
+                Text("Zoo Casino · earth-2 · Silhouettes via PhyloPic")
+                    .font(SalonTheme.mono(10.5))
                     .foregroundStyle(SalonTheme.ash)
                     .padding(.vertical, 20)
             }
