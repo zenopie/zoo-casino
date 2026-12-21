@@ -35,11 +35,11 @@ struct RootTabView: View {
     }()
     @State private var activeGame: ZooGameKind? = {
         #if targetEnvironment(simulator)
-        if UserDefaults.standard.string(forKey: "demoGame") == "lottery" {
-            return .lottery
+        if UserDefaults.standard.string(forKey: "demoGame") == "lobby" {
+            return nil
         }
         #endif
-        return nil
+        return .lottery
     }()
     @State private var menuOpen: Bool = false
 
