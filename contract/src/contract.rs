@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use cosmwasm_std::entry_point;
 use cosmwasm_std::{
     from_json, to_json_binary, Binary, Coin, CosmosMsg, Deps, DepsMut, Env, MessageInfo, Order,
-    Reply, Response, StdError, StdResult, SubMsg, SubMsgResult, Uint128,
+    Reply, Response, StdError, StdResult, SubMsg, SubMsgResult, Uint128, Uint256,
 };
 
 use crate::derby::{
@@ -14,9 +14,9 @@ use crate::derby::{
 use crate::drand::{derive_uniform_u64, target_drand_round, verify_quicknet_signature};
 use crate::earth::{
     decode_shielded_address, msg_claim_caretaker, msg_deposit_to_vault, msg_mint_shielded_note,
-    msg_swap_vault, query_caretaker_option, query_handle, query_registration_count,
-    query_vault_deposit, verify_app_membership, EarthCustomMsg, EarthCustomQuery,
-    SwapVaultReplyData,
+    msg_swap_vault, query_caretaker_option, query_caretaker_options, query_handle,
+    query_registration_count, query_vault_deposit, verify_app_membership, EarthCustomMsg,
+    EarthCustomQuery, SwapVaultReplyData,
 };
 use crate::error::ContractError;
 use crate::msg::{
@@ -1237,7 +1237,27 @@ fn query_ledger_stats(deps: Deps<EarthCustomQuery>, env: &Env) -> StdResult<Ledg
 
     let mut pending_caretaker = Uint128::zero();
     if let Some(opt_id) = config.caretaker_option_id {
-        if let Ok(Some(opt)) = query_caretaker_option(deps, opt_id) {
+        if let Ok(opts_resp) = query_caretaker_options(deps) {
+            if let Some(opt) = opts_resp.options.into_iter().find(|o| o.id == opt_id) {
+                if let Ok(acc) = opt.accumulated.parse::<u128>() {
+                    pending_caretaker += Uint128::from(acc);
+                }
+                if let (Ok(r_idx), Ok(l_idx), Ok(alloc)) = (
+                    opts_resp.reward_index.parse::<Uint256>(),
+                    opt.last_reward_index.parse::<Uint256>(),
+                    opt.amount_allocated.parse::<Uint256>(),
+                ) {
+                    if r_idx > l_idx && !alloc.is_zero() {
+                        let delta = r_idx - l_idx;
+                        let precision = Uint256::from(1_000_000_000_000_000_000u128);
+                        let unsettled = alloc.saturating_mul(delta) / precision;
+                        if let Ok(u) = Uint128::try_from(unsettled) {
+                            pending_caretaker += u;
+                        }
+                    }
+                }
+            }
+        } else if let Ok(Some(opt)) = query_caretaker_option(deps, opt_id) {
             if let Ok(acc) = opt.accumulated.parse::<u128>() {
                 pending_caretaker += Uint128::from(acc);
             }

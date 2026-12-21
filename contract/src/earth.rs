@@ -301,6 +301,24 @@ pub struct QueryOptionResponse {
 }
 
 #[derive(Clone, PartialEq, Message)]
+pub struct QueryOptionsRequest {
+    #[prost(int32, tag = "1")]
+    pub stream: i32,
+}
+
+#[derive(Clone, PartialEq, Message)]
+pub struct QueryOptionsResponse {
+    #[prost(message, repeated, tag = "1")]
+    pub options: Vec<AllocationOption>,
+    #[prost(string, tag = "2")]
+    pub reward_index: String,
+    #[prost(string, tag = "3")]
+    pub total_weight: String,
+    #[prost(uint64, tag = "4")]
+    pub epoch: u64,
+}
+
+#[derive(Clone, PartialEq, Message)]
 pub struct MsgClaimAllocation {
     #[prost(string, tag = "1")]
     pub creator: String,
@@ -363,6 +381,18 @@ pub fn query_caretaker_option<Q: CustomQuery>(
     let resp = QueryOptionResponse::decode(raw.as_slice())
         .map_err(|e| StdError::generic_err(format!("decode QueryOptionResponse: {e}")))?;
     Ok(resp.option)
+}
+
+pub fn query_caretaker_options<Q: CustomQuery>(deps: Deps<Q>) -> StdResult<QueryOptionsResponse> {
+    let req = QueryOptionsRequest {
+        stream: STREAM_ID_CARETAKER,
+    };
+    let raw: Binary = deps.querier.query_grpc(
+        "/earth.allocation.v1.Query/Options".to_string(),
+        Binary::from(req.encode_to_vec()),
+    )?;
+    QueryOptionsResponse::decode(raw.as_slice())
+        .map_err(|e| StdError::generic_err(format!("decode QueryOptionsResponse: {e}")))
 }
 
 pub fn msg_claim_caretaker(creator: &str, option_id: u64) -> CosmosMsg<EarthCustomMsg> {

@@ -58,7 +58,7 @@ struct EarthLCDClient {
         return try JSONDecoder().decode(SmartEnvelope<T>.self, from: data).data
     }
 
-    /// Reads the Caretaker stream option's live share (weight & accumulated uerth).
+    /// Reads the Caretaker stream option's live share (weight & real pending uerth including unsettled reward_index delta).
     func fetchCaretakerOptionShare(optionID: UInt64) async -> (voteSharePercent: Double, accumulatedUerth: UInt64)? {
         let allURL = baseURL.appendingPathComponent("earth/allocation/v1/options/STREAM_ID_CARETAKER")
         guard let (allData, _) = try? await session.data(from: allURL),
@@ -73,7 +73,27 @@ struct EarthLCDClient {
 
         let totalWeight = (allJSON["total_weight"] as? String).flatMap(Double.init) ?? 0.0
         let share = totalWeight > 0 ? (alloc / totalWeight) * 100.0 : 0.0
-        return (share, UInt64(accStr) ?? 0)
+
+        // x/allocation settles ADDRESS options lazily on claim:
+        // pending = accumulated + floor(amount_allocated * (reward_index - last_reward_index) / 1e18)
+        var pendingUerth: UInt64 = UInt64(accStr) ?? 0
+        if let rewardIdxStr = allJSON["reward_index"] as? String,
+           let lastIdxStr = opt["last_reward_index"] as? String,
+           let rewardIdx = Decimal(string: rewardIdxStr),
+           let lastIdx = Decimal(string: lastIdxStr),
+           let allocDec = Decimal(string: allocStr),
+           rewardIdx > lastIdx, allocDec > 0 {
+            let delta = rewardIdx - lastIdx
+            let precision = Decimal(sign: .plus, exponent: 18, significand: 1)
+            let unsettled = (allocDec * delta) / precision
+            var floored = Decimal()
+            var copy = unsettled
+            NSDecimalRound(&floored, &copy, 0, .down)
+            let unsettledU64 = NSDecimalNumber(decimal: floored).uint64Value
+            pendingUerth = pendingUerth &+ unsettledU64
+        }
+
+        return (share, pendingUerth)
     }
 
     /// Fetches the official 48-byte (96-hex) drand Quicknet BLS12-381 signature for `round`.
