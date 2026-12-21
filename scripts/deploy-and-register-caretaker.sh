@@ -5,13 +5,13 @@ set -euo pipefail
 # permissionless Caretaker ADDRESS option on Earth Network.
 #
 # Usage:
-#   KEY=mykey NODE=https://rpc.erth.network:443 CHAIN_ID=earth-2 ./deploy-and-register-caretaker.sh
+#   KEY=mykey NODE=https://rpc.erth.network:443 CHAIN_ID=earth-3 ./deploy-and-register-caretaker.sh
 
 KEY="${KEY:?Set KEY to your earthd keyring account name}"
 NODE="${NODE:-https://rpc.erth.network:443}"
-CHAIN_ID="${CHAIN_ID:-earth-2}"
+CHAIN_ID="${CHAIN_ID:-earth-3}"
 GAS_PRICES="${GAS_PRICES:-0.025uerth}"
-FALLBACK_BASE_UERTH="${FALLBACK_BASE_UERTH:-10000000}" # 10 ERTH fallback if Pool 1 empty
+BASE_PRICE_UANML="${BASE_PRICE_UANML:-1000000}" # 1.000000 ANML base step (Ticket #1 is free)
 CARETAKER_DESCRIPTION="${CARETAKER_DESCRIPTION:-Zoo Casino — Human-unique weekly lottery jackpot (100% flows to player prizes, burns ERTH)}"
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -52,25 +52,25 @@ echo "Stored Code ID: $CODE_ID"
 ADMIN_ADDR=$(earthd keys show "$KEY" -a)
 INIT_MSG=$(jq -nc \
   --arg admin "$ADMIN_ADDR" \
-  --arg fallback "$FALLBACK_BASE_UERTH" '{
+  --arg base_price "$BASE_PRICE_UANML" '{
     admin: $admin,
     erth_denom: "uerth",
     anml_denom: "uanml",
     anml_pool_id: 1,
-    fallback_base_price_uerth: $fallback,
+    base_price_uanml: $base_price,
     round_duration_seconds: 604800,
     burn_bps: 1000,
-    extra_ticket_burn_bps: 1500,
-    grand_jackpot_bps: 6500,
+    extra_ticket_burn_bps: 1000,
+    grand_jackpot_bps: 7000,
     min_jackpot_odds: 1000,
-    max_tickets_per_human: 12,
+    max_tickets_per_human: 50,
     caretaker_jackpot_bps: 8000,
     allow_insecure_dev_beacon: false
   }')
 
 echo "==> 3. Instantiating Zoo Casino contract..."
 INST_TX=$(earthd tx wasm instantiate "$CODE_ID" "$INIT_MSG" \
-  --label "Zoo Casino Weekly Lottery v1" \
+  --label "Zoo Casino Weekly Lottery (earth-3)" \
   --admin "$ADMIN_ADDR" \
   --from "$KEY" \
   --chain-id "$CHAIN_ID" \

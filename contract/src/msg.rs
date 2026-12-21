@@ -7,14 +7,14 @@ pub struct InstantiateMsg {
     pub erth_denom: Option<String>,
     pub anml_denom: Option<String>,
     pub anml_pool_id: Option<u64>,
-    /// Base price of Ticket #1 in uanml (default: 1_000_000 = 1 ANML).
+    /// Base step price for paid tickets in uanml (default: 1_000_000 = 1 ANML; Ticket #1 is free).
     pub base_price_uanml: Option<Uint128>,
     pub round_duration_seconds: Option<u64>,
-    /// Share of Ticket #1 ANML swapped to ERTH and permanently burned (default: 1000 = 10%).
+    /// Share of Ticket #2 ANML swapped to ERTH and permanently burned (default: 1000 = 10%).
     pub burn_bps: Option<u16>,
-    /// Share of doubling Ticket #2+ ANML swapped to ERTH and burned (default: 1500 = 15%).
+    /// Share of Ticket #3+ ANML swapped to ERTH and burned (default: 1000 = 10%).
     pub extra_ticket_burn_bps: Option<u16>,
-    /// Share of post-burn ANML routed to the Rollover Grand Jackpot (default: 6500 = 65%).
+    /// Share of paid ticket ANML routed to the Rollover Grand Jackpot (default: 7000 = 70%).
     pub grand_jackpot_bps: Option<u16>,
     pub min_jackpot_odds: Option<u64>,
     pub max_tickets_per_human: Option<u32>,
@@ -29,10 +29,10 @@ pub struct MigrateMsg {
     pub base_price_uanml: Option<Uint128>,
 }
 
-/// One ZK personhood membership proof for a specific doubling ticket slot.
+/// One ZK personhood membership proof for a specific linear ladder ticket slot.
 #[cw_serde]
 pub struct PrivateTicketEntry {
-    /// Doubling tier slot being purchased (1 = 1 ANML, 2 = 2 ANML, 3 = 4 ANML, ...).
+    /// Linear ladder slot being purchased (1 = FREE, 2 = 1 ANML, 3 = 2 ANML, ...).
     pub ticket_index: u32,
     /// 32-byte identity tree anchor root.
     pub root: Binary,
@@ -44,14 +44,13 @@ pub struct PrivateTicketEntry {
 
 #[cw_serde]
 pub enum ExecuteMsg {
-    /// Buy `quantity` (default 1) consecutive doubling tickets for `handle` using
+    /// Buy `quantity` (default 1) consecutive tickets for `handle` using
     /// shielded ANML deposited via `MsgExecuteContractPrivate` into `wasm_vault`.
     ///
-    /// Ticket #1 costs `base_price_uanml` (1 ANML), Ticket #2 costs 2 ANML,
-    /// Ticket #3 costs 4 ANML, etc. Buying multiple tickets in one call sums
-    /// the doubling ladder (`2^held * (2^quantity - 1) * base_price_uanml`).
+    /// Ticket #1 is FREE (0 ANML), Ticket #2 costs `base_price_uanml` (1 ANML),
+    /// Ticket #3 costs 2 ANML, Ticket #4 costs 3 ANML, etc.
     ///
-    /// The `10%`/`15%` burn slice of ANML is swapped to ERTH on Pool 1 and
+    /// The `10%` burn slice of paid ANML is swapped to ERTH on Pool 1 and
     /// permanently burned via `SwapVault(burn_output: true)`.
     EnterRound {
         handle: String,
@@ -63,7 +62,7 @@ pub enum ExecuteMsg {
     },
 
     /// 100% private ZK entry using Earth's `VerifyMembership` + `MsgExecuteContractPrivate`.
-    /// Supports purchasing 1 or more doubling ticket tiers in a single shielded ANML tx!
+    /// Supports purchasing 1 or more linear-ladder ticket tiers in a single shielded ANML tx.
     PrivateEnterRound {
         entries: Vec<PrivateTicketEntry>,
         payout_pc: Binary,
@@ -76,24 +75,6 @@ pub enum ExecuteMsg {
     /// Settle the ended round with a verifiable drand Quicknet BLS12-381 signature,
     /// pay winners directly in shielded ANML via `MintShieldedNote`, and open the next round.
     SettleRound {
-        drand_round: u64,
-        signature_hex: String,
-    },
-
-    /// Place 1 or more doubling bets on a Zoo Derby animal lane (0..=5) in shielded ANML.
-    /// First bet = 0.25 ANML (10% ERTH burn); each extra bet doubles (15% ERTH burn).
-    EnterDerby {
-        handle: String,
-        lane: u8,
-        quantity: Option<u32>,
-        payout_rho_hex: String,
-        payout_rcm_hex: String,
-        payout_ciphertext_hex: String,
-    },
-
-    /// Permissionlessly settle an ended Zoo Derby race with its drand Quicknet BLS12-381
-    /// signature, paying 100% of the net parimutuel pool to winning lane bettors in shielded ANML.
-    SettleDerby {
         drand_round: u64,
         signature_hex: String,
     },
@@ -144,18 +125,6 @@ pub enum QueryMsg {
 
     #[returns(RecentDrawsResponse)]
     RecentDraws { limit: Option<u32> },
-
-    #[returns(DerbyRaceResponse)]
-    CurrentDerby {},
-
-    #[returns(RecentDerbyRacesResponse)]
-    RecentDerbyRaces { limit: Option<u32> },
-
-    #[returns(HumanDerbyBetsResponse)]
-    HumanDerbyBets {
-        handle: String,
-        race_id: Option<u64>,
-    },
 }
 
 #[cw_serde]
@@ -253,52 +222,4 @@ pub struct LedgerStatsResponse {
 #[cw_serde]
 pub struct RecentDrawsResponse {
     pub draws: Vec<RoundResponse>,
-}
-
-#[cw_serde]
-pub struct DerbyLaneView {
-    pub lane: u8,
-    pub name: String,
-    pub pool_uanml: Uint128,
-    pub bet_count: u64,
-}
-
-#[cw_serde]
-pub struct DerbyRaceResponse {
-    pub race_id: u64,
-    pub started_at: u64,
-    pub ends_at: u64,
-    pub target_drand_round: u64,
-    pub base_price_uanml: Uint128,
-    pub total_pool_uanml: Uint128,
-    pub rollover_in_uanml: Uint128,
-    pub total_bets: u64,
-    pub unique_humans: u64,
-    pub lanes: Vec<DerbyLaneView>,
-    pub settled: bool,
-    pub winning_lane: Option<u8>,
-    pub rolled_over: bool,
-    pub randomness_hex: Option<String>,
-}
-
-#[cw_serde]
-pub struct RecentDerbyRacesResponse {
-    pub races: Vec<DerbyRaceResponse>,
-}
-
-#[cw_serde]
-pub struct DerbyBetView {
-    pub bet_id: u64,
-    pub bet_index: u32,
-    pub lane: u8,
-    pub paid_uanml: Uint128,
-    pub net_stake_uanml: Uint128,
-    pub entered_at: u64,
-}
-
-#[cw_serde]
-pub struct HumanDerbyBetsResponse {
-    pub race_id: u64,
-    pub handle: String,
-    pub bets: Vec<DerbyBetView>,
 }

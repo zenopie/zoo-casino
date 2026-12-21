@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import Security
 import SwiftUI
 
 @Observable
@@ -14,13 +13,7 @@ final class CasinoStore {
     var recentDraws: [RoundSnapshot] = []
     var ledgerStats: LedgerStatsPayload = CasinoStore.makeEmptyLiveLedger()
 
-    // Zoo Derby state
-    var currentDerby: DerbyRaceSnapshot = CasinoStore.makeInitialDerbyRace()
-    var recentDerbyRaces: [DerbyRaceSnapshot] = []
-    var myDerbyBets: [DerbyBetRecord] = []
-    var selectedDerbyLane: UInt8 = 0
     var isSettlingLottery: Bool = false
-    var isSettlingDerby: Bool = false
 
     /// Live 1-ANML ERTH price pulled from Pool 1 (`x/dex`).
     var liveOneAnmlUerth: UInt64? = nil
@@ -34,12 +27,25 @@ final class CasinoStore {
     var ticketQuantity: Int = 1
     var nowUnix: UInt64 = UInt64(Date().timeIntervalSince1970)
     var isRefreshing: Bool = false
+    var isScanningBalance: Bool = false
+    var lastScanError: String? = nil
     var isPreviewMode: Bool = false
     var bannerMessage: String? = nil
     var acquiredReveal: AcquiredTicketEvent? = nil
     var showConnectSheet: Bool = false
 
     let connector = EarthWalletConnector()
+    private let fvkScanner = EarthViewScanner()
+
+    private struct PendingLotteryEntry {
+        let roundID: UInt64
+        let firstTier: EscalatorTier
+        let quantity: Int
+        let totalPaidUanml: UInt64
+        let totalBurnUanml: UInt64
+    }
+
+    private var pendingLotteryEntry: PendingLotteryEntry?
 
     struct AcquiredTicketEvent: Identifiable, Equatable {
         let id = UUID()
@@ -70,7 +76,7 @@ final class CasinoStore {
         }
     }
 
-    // MARK: - Doubling Escalator Calculations
+    // MARK: - Escalator Calculations
 
     var ownedCount: Int { myTickets.count }
     var nextTicketIndex: Int { min(ZooBadgeSpec.totalBadges, ownedCount + 1) }
@@ -184,69 +190,52 @@ final class CasinoStore {
         escalatorTiers.first(where: { $0.ticketIndex == previewTierIndex }) ?? nextTierToBuy
     }
 
-    // MARK: - Shared Keychain Group Silent Balance Sync
+    // MARK: - EarthView FVK Balance Scanning (Zero App Switching)
 
-    private static let sharedKeychainGroup = "XD8VH8WKVX.network.erth.shared"
-    private static let sharedKeychainService = "network.erth.shared.snapshot"
-    private static let sharedKeychainAccount = "v1"
-
-    private struct SharedEarthWalletSnapshot: Codable {
-        let handle: String
-        let registered: Bool
-        let address: String
-        let shieldedAddress: String
-        let shieldedErthUerth: UInt64
-        let shieldedAnmlUanml: UInt64
-        let approvedSchemes: [String]
-        let updatedAt: Date
-    }
-
-    /// Reads the latest shielded balances published by Earth Wallet into the shared
-    /// Keychain group — zero app switching. If the user disconnected Zoo Casino inside
-    /// Earth Wallet's Settings -> Connections, clears the local session.
-    func syncFromSharedAppGroup() {
+    /// Incrementally scans the user's shielded ANML & ERTH balances directly from the
+    /// `earth-3` privacy indexer using their stored Full Viewing Key (`erthfvk1...`).
+    func syncViewingKeyBalances() async {
         guard let current = wallet, !current.isSandboxDemo else { return }
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.sharedKeychainService,
-            kSecAttrAccount as String: Self.sharedKeychainAccount,
-            kSecAttrAccessGroup as String: Self.sharedKeychainGroup,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data,
-              let snap = try? JSONDecoder().decode(SharedEarthWalletSnapshot.self, from: data) else {
+        guard let rawFvk = EarthViewKeychain.load(),
+              let fvk = try? EarthFullViewingKey.decode(rawFvk) else {
             return
         }
-        guard snap.approvedSchemes.contains("zoocasino") else {
-            disconnectWallet()
-            return
-        }
-        var updated = current
-        if !snap.handle.isEmpty { updated.handle = snap.handle }
-        updated.registered = snap.registered
-        if !snap.address.isEmpty { updated.address = snap.address }
-        if !snap.shieldedAddress.isEmpty { updated.shieldedAddress = snap.shieldedAddress }
-        updated.shieldedErthUerth = snap.shieldedErthUerth
-        updated.shieldedAnmlUanml = snap.shieldedAnmlUanml
-        if updated != current {
+        guard !isScanningBalance else { return }
+        isScanningBalance = true
+        lastScanError = nil
+        defer { isScanningBalance = false }
+
+        do {
+            let result = try await fvkScanner.sync(fvk: fvk, indexerBaseURL: config.indexerBaseURL)
+            guard var updated = wallet, !updated.isSandboxDemo else { return }
+            updated.shieldedAnmlUanml = result.shieldedAnmlUanml
+            updated.shieldedErthUerth = result.shieldedErthUerth
+            updated.hasViewingKey = true
+            updated.lastScannedHeight = result.syncedHeight
+            updated.lastScannedAt = Date()
+            if updated.shieldedAddress.isEmpty {
+                updated.shieldedAddress = fvk.shieldedAddress
+            }
             wallet = updated
             updated.save()
+        } catch {
+            lastScanError = error.localizedDescription
         }
     }
 
-    // MARK: - Refresh from Earth Network LCD
+    // MARK: - Refresh from Earth Network LCD + EarthView FVK Indexer
 
     func refresh() async {
-        syncFromSharedAppGroup()
         isRefreshing = true
         defer { isRefreshing = false }
 
+        // Fire live FVK balance scan concurrently (zero app switching to Earth Wallet).
+        let fvkTask = Task { await self.syncViewingKeyBalances() }
+        defer { Task { await fvkTask.value } }
+
         let client = EarthLCDClient(baseURLString: config.lcdBaseURL)
 
-        // Always try reading the real live 1-ANML spot rate from Earth DEX Pool 1!
+        // Always read the live 1-ANML spot rate from Earth DEX Pool 1.
         if let spot = await client.fetchOneAnmlInUerth() {
             liveOneAnmlUerth = spot
             if isPreviewMode {
@@ -305,30 +294,6 @@ final class CasinoStore {
                 }
                 previewTierIndex = nextTicketIndex
             }
-
-            // Load live Zoo Derby state once v2 contract is deployed (gracefully keep local Derby otherwise)
-            if let derby = try? await client.smartQuery(
-                contract: contract,
-                queryObject: ["current_derby": [:]],
-                as: DerbyRaceSnapshot.self
-            ) {
-                currentDerby = derby
-                if let recent = try? await client.smartQuery(
-                    contract: contract,
-                    queryObject: ["recent_derby_races": ["limit": 8]],
-                    as: RecentDerbyPayload.self
-                ) {
-                    recentDerbyRaces = recent.races
-                }
-                if let handle = wallet?.handle, !handle.isEmpty,
-                   let bets = try? await client.smartQuery(
-                    contract: contract,
-                    queryObject: ["human_derby_bets": ["handle": handle]],
-                    as: HumanDerbyBetsPayload.self
-                   ) {
-                    myDerbyBets = bets.bets
-                }
-            }
         } catch {
             if config.usePreviewFallback {
                 isPreviewMode = true
@@ -364,9 +329,11 @@ final class CasinoStore {
             registered: true,
             address: "earth1salonpreview00000000000000000000000000",
             shieldedAddress: "erthz1qy4m4lwe79wu4p4gs6vqrtdhcngph2phnll9x5t296jdd9m5z4p0gpar0j7pggynezm4thqmzr5xedpxxa9dz64g20kshh7qk2ux68rudaur8p",
-            publicErthUerth: 420_000_000,
             shieldedErthUerth: 1_850_000_000,
             shieldedAnmlUanml: 24_000_000,
+            hasViewingKey: false,
+            lastScannedHeight: nil,
+            lastScannedAt: nil,
             isSandboxDemo: true
         )
         wallet = session
@@ -378,25 +345,41 @@ final class CasinoStore {
     func disconnectWallet() {
         wallet = nil
         WalletSession.clear()
+        EarthViewKeychain.delete()
+        Task { await fvkScanner.clearCache() }
         myTickets = []
+        pendingLotteryEntry = nil
+        lastScanError = nil
         previewTierIndex = 1
     }
 
-    func syncWalletBalances() {
-        guard wallet?.isSandboxDemo != true else { return }
-        if connector.isEarthWalletInstalled {
-            connector.open(connector.makeSyncURL())
-        } else {
-            bannerMessage = "Install Earth Wallet to sync balances."
+    private func applyWalletUpdate(shieldedErth: UInt64?, shieldedAnml: UInt64?, fvk: String?) {
+        if let fvk, !fvk.isEmpty {
+            EarthViewKeychain.save(fvk: fvk)
         }
-    }
-
-    private func applyWalletBalances(shieldedErth: UInt64?, shieldedAnml: UInt64?) {
         guard var session = wallet else { return }
         if let erth = shieldedErth { session.shieldedErthUerth = erth }
         if let anml = shieldedAnml { session.shieldedAnmlUanml = anml }
+        if let fvk, !fvk.isEmpty {
+            session.hasViewingKey = true
+            if session.shieldedAddress.isEmpty, let decoded = try? EarthFullViewingKey.decode(fvk) {
+                session.shieldedAddress = decoded.shieldedAddress
+            }
+        }
         wallet = session
         session.save()
+    }
+
+    private func resolveRecipientEkPub(for wallet: WalletSession) -> Data? {
+        if let rawFvk = EarthViewKeychain.load(),
+           let fvk = try? EarthFullViewingKey.decode(rawFvk) {
+            return fvk.ekPub
+        }
+        if !wallet.shieldedAddress.isEmpty,
+           let addr = try? EarthShieldedAddress.decode(wallet.shieldedAddress) {
+            return addr.ekPub
+        }
+        return nil
     }
 
     func acquireNextTicket() {
@@ -415,16 +398,35 @@ final class CasinoStore {
                 bannerMessage = "Claim a @handle in Earth Wallet first."
                 return
             }
-            let url = connector.makeEnterLotteryURL(
-                contract: config.contractAddress,
-                roundID: currentRound.round_id,
-                handle: wallet.handle,
-                tier: firstTier,
-                quantity: qty,
-                totalAmountUanml: totalPaidUanml,
-                totalBurnUanml: totalBurnUanml
-            )
-            connector.open(url)
+            guard let ekPub = resolveRecipientEkPub(for: wallet) else {
+                bannerMessage = "Reconnect Earth Wallet to refresh your shielded address."
+                showConnectSheet = true
+                return
+            }
+            do {
+                let url = try connector.makeEnterLotteryURL(
+                    contract: config.contractAddress,
+                    roundID: currentRound.round_id,
+                    handle: wallet.handle,
+                    tier: firstTier,
+                    quantity: qty,
+                    totalAmountUanml: totalPaidUanml,
+                    recipientEkPub: ekPub
+                )
+                pendingLotteryEntry = PendingLotteryEntry(
+                    roundID: currentRound.round_id,
+                    firstTier: firstTier,
+                    quantity: qty,
+                    totalPaidUanml: totalPaidUanml,
+                    totalBurnUanml: totalBurnUanml
+                )
+                if !connector.open(url) {
+                    pendingLotteryEntry = nil
+                    bannerMessage = "Install Earth Wallet to enter the round."
+                }
+            } catch {
+                bannerMessage = "Could not build encrypted payout note."
+            }
             return
         }
 
@@ -570,7 +572,7 @@ final class CasinoStore {
         bannerMessage = "Claimed & swapped \(ZooFormat.anml(swappedUanml)) ANML into the prize pool."
     }
 
-    // MARK: - Settle Lottery & Zoo Derby Actions
+    // MARK: - Settle Lottery Round
 
     static let bettingLockWindowSeconds: UInt64 = 60
 
@@ -584,27 +586,6 @@ final class CasinoStore {
 
     var isLotteryReadyToSettle: Bool {
         !currentRound.settled && nowUnix >= currentRound.ends_at
-    }
-
-    var isDerbyBettingOpen: Bool {
-        !currentDerby.settled && nowUnix + Self.bettingLockWindowSeconds < currentDerby.ends_at
-    }
-
-    var isDerbyInLockdown: Bool {
-        !currentDerby.settled && !isDerbyBettingOpen && nowUnix < currentDerby.ends_at
-    }
-
-    var isDerbyReadyToSettle: Bool {
-        !currentDerby.settled && nowUnix >= currentDerby.ends_at
-    }
-
-    var nextDerbyBetIndex: Int {
-        min(12, myDerbyBets.count + 1)
-    }
-
-    var nextDerbyPriceUanml: UInt64 {
-        let shift = UInt64(max(0, min(11, nextDerbyBetIndex - 1)))
-        return currentDerby.basePriceValue * (UInt64(1) << shift)
     }
 
     func settleLotteryRound() async {
@@ -638,175 +619,18 @@ final class CasinoStore {
         }
     }
 
-    func placeDerbyBet(lane: UInt8) {
-        guard isDerbyBettingOpen else {
-            bannerMessage = "Wagering is locked — race is at the post."
-            return
-        }
-        guard let wallet else {
-            showConnectSheet = true
-            return
-        }
-        let betIdx = nextDerbyBetIndex
-        let price = nextDerbyPriceUanml
-        let burnBps: UInt64 = betIdx == 1 ? 1_000 : 1_500
-        let burn = (price * burnBps) / 10_000
-        let net = price - burn
-
-        if !isPreviewMode, config.isLiveContractConfigured, !wallet.isSandboxDemo, currentDerby.race_id > 0 {
-            let url = connector.makeEnterDerbyURL(
-                contract: config.contractAddress,
-                raceID: currentDerby.race_id,
-                handle: wallet.handle,
-                lane: lane,
-                betIndex: betIdx,
-                priceUanml: price
-            )
-            if connector.isEarthWalletInstalled, connector.open(url) {
-                return
-            }
-        }
-
-        // Local sandbox / pre-v1.8.0 interactive Derby preview
-        let newBet = DerbyBetRecord(
-            bet_id: currentDerby.total_bets,
-            bet_index: UInt32(betIdx),
-            lane: lane,
-            paid_uanml: String(price),
-            net_stake_uanml: String(net),
-            entered_at: nowUnix
-        )
-        myDerbyBets.append(newBet)
-        let updatedLanes = currentDerby.lanes.map { item -> DerbyLaneView in
-            guard item.lane == lane else { return item }
-            return DerbyLaneView(
-                lane: item.lane,
-                name: item.name,
-                pool_uanml: String(item.poolValue + net),
-                bet_count: item.bet_count + 1
-            )
-        }
-        currentDerby = DerbyRaceSnapshot(
-            race_id: currentDerby.race_id,
-            started_at: currentDerby.started_at,
-            ends_at: currentDerby.ends_at,
-            target_drand_round: currentDerby.target_drand_round,
-            base_price_uanml: currentDerby.base_price_uanml,
-            total_pool_uanml: String(currentDerby.totalPoolValue + net),
-            rollover_in_uanml: currentDerby.rollover_in_uanml,
-            total_bets: currentDerby.total_bets + 1,
-            unique_humans: currentDerby.unique_humans + (myDerbyBets.count == 1 ? 1 : 0),
-            lanes: updatedLanes,
-            settled: false,
-            winning_lane: nil,
-            rolled_over: false,
-            randomness_hex: nil
-        )
-        let laneName = updatedLanes.first(where: { $0.lane == lane })?.name ?? "Lane \(lane)"
-        bannerMessage = "Placed Bet #\(betIdx) (\(ZooFormat.anml(price)) ANML) on \(laneName)."
-    }
-
-    func settleDerbyRace() async {
-        guard !isSettlingDerby else { return }
-        isSettlingDerby = true
-        defer { isSettlingDerby = false }
-
-        let client = EarthLCDClient(baseURLString: config.lcdBaseURL)
-        let targetRound = currentDerby.target_drand_round
-
-        if !isPreviewMode, config.isLiveContractConfigured, wallet?.isSandboxDemo != true, isDerbyReadyToSettle {
-            do {
-                let sig = try await client.fetchDrandQuicknetSignature(round: targetRound)
-                let url = connector.makeSettleDerbyURL(
-                    contract: config.contractAddress,
-                    raceID: currentDerby.race_id,
-                    drandRound: targetRound,
-                    signatureHex: sig
-                )
-                if connector.open(url) { return }
-            } catch {
-                bannerMessage = "drand beacon #\(targetRound) not ready yet."
-                return
-            }
-        }
-
-        // Local settle preview (or when user triggers Deal in sandbox)
-        let seedHex = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-            + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-        let winLane: UInt8 = {
-            if let data = FairnessVerifier.hexToData(seedHex) {
-                return UInt8(FairnessVerifier.deriveUniformUInt64(
-                    seed: data,
-                    label: "zoo-derby-winner",
-                    counter: currentDerby.race_id,
-                    bound: 6
-                ))
-            }
-            return 0
-        }()
-        let winPool = currentDerby.lanes.first(where: { $0.lane == winLane })?.poolValue ?? 0
-        let rollover: UInt64 = winPool == 0 ? currentDerby.totalPoolValue : 0
-        let settledRace = DerbyRaceSnapshot(
-            race_id: currentDerby.race_id,
-            started_at: currentDerby.started_at,
-            ends_at: currentDerby.ends_at,
-            target_drand_round: currentDerby.target_drand_round,
-            base_price_uanml: currentDerby.base_price_uanml,
-            total_pool_uanml: currentDerby.total_pool_uanml,
-            rollover_in_uanml: currentDerby.rollover_in_uanml,
-            total_bets: currentDerby.total_bets,
-            unique_humans: currentDerby.unique_humans,
-            lanes: currentDerby.lanes,
-            settled: true,
-            winning_lane: winLane,
-            rolled_over: rollover > 0,
-            randomness_hex: seedHex
-        )
-        recentDerbyRaces.insert(settledRace, at: 0)
-        myDerbyBets = []
-        let winName = settledRace.lanes.first(where: { $0.lane == winLane })?.name ?? "Lane \(winLane)"
-        bannerMessage = "Race #\(settledRace.race_id) settled — \(winName) won!\(rollover > 0 ? " Pot rolled over." : "")"
-        currentDerby = Self.makeInitialDerbyRace(raceID: settledRace.race_id + 1, rolloverUanml: rollover)
-    }
-
-    static func makeInitialDerbyRace(raceID: UInt64 = 1, rolloverUanml: UInt64 = 0) -> DerbyRaceSnapshot {
-        let now = UInt64(Date().timeIntervalSince1970)
-        let ends = now + 900
-        let names = ["Lion", "Viper", "Owl", "Stag", "Whale", "Falcon"]
-        let lanes = names.enumerated().map { idx, name in
-            DerbyLaneView(lane: UInt8(idx), name: name, pool_uanml: "0", bet_count: 0)
-        }
-        return DerbyRaceSnapshot(
-            race_id: raceID,
-            started_at: now,
-            ends_at: ends,
-            target_drand_round: ((ends + 60) - 1_692_803_367) / 3 + 1,
-            base_price_uanml: "250000",
-            total_pool_uanml: String(rolloverUanml),
-            rollover_in_uanml: String(rolloverUanml),
-            total_bets: 0,
-            unique_humans: 0,
-            lanes: lanes,
-            settled: false,
-            winning_lane: nil,
-            rolled_over: false,
-            randomness_hex: nil
-        )
-    }
+    // MARK: - WalletLink Callback Handling
 
     func handleIncomingURL(_ url: URL) {
         guard let result = connector.handleCallback(url) else { return }
         switch result {
-        case let .connected(session):
+        case let .connected(session, fvk):
+            if let fvk, !fvk.isEmpty {
+                EarthViewKeychain.save(fvk: fvk)
+            }
             wallet = session
             session.save()
             showConnectSheet = false
-            bannerMessage = nil
-            Task { await refresh() }
-
-        case let .synced(session):
-            wallet = session
-            session.save()
             bannerMessage = nil
             Task { await refresh() }
 
@@ -814,33 +638,38 @@ final class CasinoStore {
             disconnectWallet()
             bannerMessage = "Disconnected in Earth Wallet."
 
-        case let .ticketSubmitted(txHash, roundID, ticketIndex, erth, anml):
-            applyWalletBalances(shieldedErth: erth, shieldedAnml: anml)
-            let tier = escalatorTiers.first(where: { $0.ticketIndex == ticketIndex }) ?? nextTierToBuy
-            let qty = clampedTicketQuantity
-            recordHighestBadgeTier(ticketIndex + max(0, qty - 1))
-            acquiredReveal = AcquiredTicketEvent(
-                roundID: roundID,
-                ticketIndex: ticketIndex,
-                ticketCount: qty,
-                anmlMultipleBps: tier.anmlMultipleBps,
-                paidUanml: selectedBuyTotalUanml,
-                burnedUanml: selectedBuyBurnUanml,
-                txHash: txHash,
-                isSimulated: false
-            )
-            ticketQuantity = 1
+        case let .privateContractExecuted(txHash, erth, anml, fvk):
+            applyWalletUpdate(shieldedErth: erth, shieldedAnml: anml, fvk: fvk)
+            if let pending = pendingLotteryEntry {
+                pendingLotteryEntry = nil
+                recordHighestBadgeTier(pending.firstTier.ticketIndex + max(0, pending.quantity - 1))
+                acquiredReveal = AcquiredTicketEvent(
+                    roundID: pending.roundID,
+                    ticketIndex: pending.firstTier.ticketIndex,
+                    ticketCount: pending.quantity,
+                    anmlMultipleBps: pending.firstTier.anmlMultipleBps,
+                    paidUanml: pending.totalPaidUanml,
+                    burnedUanml: pending.totalBurnUanml,
+                    txHash: txHash,
+                    isSimulated: false
+                )
+                ticketQuantity = 1
+            } else {
+                bannerMessage = "Private call confirmed (\(txHash.prefix(10))…)."
+            }
             Task { await refresh() }
 
-        case let .contractExecuted(action, txHash, erth, anml):
-            applyWalletBalances(shieldedErth: erth, shieldedAnml: anml)
+        case let .contractExecuted(action, txHash, erth, anml, fvk):
+            applyWalletUpdate(shieldedErth: erth, shieldedAnml: anml, fvk: fvk)
             bannerMessage = "\(action.replacingOccurrences(of: "_", with: " ").capitalized) sent (\(txHash.prefix(10))…)."
             Task { await refresh() }
 
         case .cancelled:
+            pendingLotteryEntry = nil
             bannerMessage = "Cancelled in Earth Wallet."
 
         case let .error(message):
+            pendingLotteryEntry = nil
             bannerMessage = message
         }
     }

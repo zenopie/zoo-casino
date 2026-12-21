@@ -1,5 +1,4 @@
 pub mod contract;
-pub mod derby;
 pub mod drand;
 pub mod earth;
 pub mod error;

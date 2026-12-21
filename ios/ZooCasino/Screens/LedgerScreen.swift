@@ -128,6 +128,7 @@ struct LedgerScreen: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var lcdInput: String = ""
+    @State private var indexerInput: String = ""
     @State private var contractInput: String = ""
     @State private var caretakerOptionInput: String = ""
     @State private var savedToast: Bool = false
@@ -221,6 +222,7 @@ struct LedgerScreen: View {
                         .foregroundStyle(SalonTheme.gold)
 
                     inputField("LCD", text: $lcdInput, placeholder: "https://lcd.erth.network")
+                    inputField("Privacy Indexer", text: $indexerInput, placeholder: "https://api.erth.network")
                     inputField("Contract", text: $contractInput, placeholder: "earth1…")
                     inputField("Caretaker Option", text: $caretakerOptionInput, placeholder: "2", keyboard: .numberPad)
 
@@ -230,6 +232,7 @@ struct LedgerScreen: View {
                     ) {
                         var updated = store.config
                         updated.lcdBaseURL = lcdInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                        updated.indexerBaseURL = indexerInput.trimmingCharacters(in: .whitespacesAndNewlines)
                         updated.contractAddress = contractInput.trimmingCharacters(in: .whitespacesAndNewlines)
                         updated.caretakerOptionID = UInt64(caretakerOptionInput.trimmingCharacters(in: .whitespacesAndNewlines))
                         store.saveConfig(updated)
@@ -257,6 +260,7 @@ struct LedgerScreen: View {
             }
             .onAppear {
                 lcdInput = store.config.lcdBaseURL
+                indexerInput = store.config.indexerBaseURL
                 contractInput = store.config.contractAddress
                 caretakerOptionInput = store.config.caretakerOptionID.map(String.init) ?? ""
                 if let latest = store.recentDraws.first, let seed = latest.randomness_hex {

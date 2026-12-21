@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Wallet connection sheet for linking Earth Wallet via `earthwallet://v1/connect`
-/// or entering Salon Preview with a demo handle on Simulator.
+/// Wallet connection sheet for linking Earth Wallet via `earthwallet://v1/connect?scope=fvk`
+/// (with direct live shielded balance scanning via EarthView FVK) or entering Salon Preview.
 struct WalletConnectSheet: View {
     @Environment(CasinoStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -39,8 +39,8 @@ struct WalletConnectSheet: View {
             }
             .padding(24)
         }
-        .onAppear {
-            store.syncFromSharedAppGroup()
+        .task {
+            await store.syncViewingKeyBalances()
         }
     }
 
@@ -52,7 +52,7 @@ struct WalletConnectSheet: View {
                         .font(SalonTheme.displaySerif(24, weight: .semibold))
                         .foregroundStyle(SalonTheme.ivory)
                     Spacer()
-                    Text(wallet.isSandboxDemo ? "PREVIEW SESSION" : "EARTH WALLET")
+                    Text(wallet.isSandboxDemo ? "PREVIEW SESSION" : (wallet.hasViewingKey ? "FVK LIVE" : "EARTH WALLET"))
                         .font(SalonTheme.smallCaps(9, weight: .bold))
                         .tracking(1.4)
                         .foregroundStyle(SalonTheme.emeraldAccent)
@@ -65,6 +65,32 @@ struct WalletConnectSheet: View {
 
                 balanceRow("Shielded ANML", "\(ZooFormat.anml(wallet.shieldedAnmlUanml)) ANML")
                 balanceRow("Shielded ERTH", "\(ZooFormat.erth(wallet.shieldedErthUerth)) ERTH")
+
+                if !wallet.isSandboxDemo {
+                    HStack(spacing: 6) {
+                        if store.isScanningBalance {
+                            ProgressView()
+                                .scaleEffect(0.7)
+                                .tint(SalonTheme.goldLight)
+                            Text("Scanning \(ZooConfig.chainID) shielded pool…")
+                                .font(SalonTheme.mono(10))
+                                .foregroundStyle(SalonTheme.stone)
+                        } else if let h = wallet.lastScannedHeight, h > 0 {
+                            Image(systemName: "checkmark.shield.fill")
+                                .font(.system(size: 10))
+                                .foregroundStyle(SalonTheme.emeraldAccent)
+                            Text("Direct FVK scan · block #\(h)")
+                                .font(SalonTheme.mono(10))
+                                .foregroundStyle(SalonTheme.ash)
+                        } else if let err = store.lastScanError {
+                            Text(err)
+                                .font(SalonTheme.mono(10))
+                                .foregroundStyle(SalonTheme.oxbloodBright)
+                                .lineLimit(2)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
             }
             .padding(18)
             .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 14))
@@ -74,8 +100,17 @@ struct WalletConnectSheet: View {
             )
 
             if !wallet.isSandboxDemo {
-                SalonOutlineButton(title: "Sync Balances from Earth Wallet", icon: "arrow.clockwise") {
-                    store.syncWalletBalances()
+                if wallet.hasViewingKey {
+                    SalonOutlineButton(
+                        title: store.isScanningBalance ? "Scanning Balances…" : "Refresh Shielded Balances",
+                        icon: "arrow.clockwise"
+                    ) {
+                        Task { await store.syncViewingKeyBalances() }
+                    }
+                } else {
+                    SalonOutlineButton(title: "Enable Live Viewing Key (FVK)", icon: "eye") {
+                        store.connector.open(store.connector.makeConnectURL())
+                    }
                 }
             }
 

@@ -1,13 +1,17 @@
 import Foundation
 import UIKit
 
-/// Deep-link client for hooking Zoo Casino up to Earth Wallet on iOS.
+/// Deep-link client for connecting Zoo Casino to Earth Wallet (`earth-3`) on iOS.
 ///
 /// Protocol (`earthwallet://v1/...` -> callback `zoocasino://wallet-cb`):
-/// - `connect`: requests read-only handle, shielded address, and balances.
-/// - `enter_lottery`: asks Earth Wallet to generate a fresh blind shielded payout note,
-///   show Face ID confirmation, and broadcast `MsgExecuteContract`.
-/// - `vote_caretaker`: jumps straight to Earth Wallet's Caretaker Fund tab.
+/// - `connect?scope=fvk`: requests read-only handle, shielded address, initial balances,
+///   and the user's Orchard-grade Full Viewing Key (`erthfvk1...`) for direct zero-app-switch
+///   balance scanning via `EarthViewScanner`.
+/// - `execute_contract_private`: executes `EnterRound` anonymously via `MsgExecuteContractPrivate`
+///   with shielded ANML deposit (or `amount=0` for free Ticket #1) and a locally encrypted
+///   value-blind v2 payout note.
+/// - `execute_contract`: executes permissionless public contract calls (`SettleRound`, `SweepCaretaker`).
+/// - `vote_caretaker`: jumps straight to Earth Wallet's Caretaker Fund allocation screen.
 @MainActor
 final class EarthWalletConnector {
     static let callbackURL = "zoocasino://wallet-cb"
@@ -24,48 +28,62 @@ final class EarthWalletConnector {
         let nonce = UUID().uuidString.prefix(12).lowercased()
         pendingStateNonce = nonce
         return buildURL(action: "connect", params: [
+            "scope": "fvk",
             "app": Self.appName,
             "callback": Self.callbackURL,
             "state": nonce,
         ])
     }
 
-    func makeSyncURL() -> URL? {
-        let nonce = UUID().uuidString.prefix(12).lowercased()
-        pendingStateNonce = nonce
-        return buildURL(action: "sync", params: [
-            "app": Self.appName,
-            "callback": Self.callbackURL,
-            "state": nonce,
-        ])
-    }
-
+    /// Builds an `earthwallet://v1/execute_contract_private` deep link for `EnterRound`,
+    /// encrypting a fresh blind v2 payout note to the user's shielded `ekPub`.
     func makeEnterLotteryURL(
         contract: String,
         roundID: UInt64,
         handle: String,
         tier: EscalatorTier,
         quantity: Int = 1,
-        totalAmountUanml: UInt64? = nil,
-        totalBurnUanml: UInt64? = nil
-    ) -> URL? {
+        totalAmountUanml: UInt64,
+        recipientEkPub: Data
+    ) throws -> URL? {
         let nonce = UUID().uuidString.prefix(12).lowercased()
         pendingStateNonce = nonce
         let qty = max(1, quantity)
-        let amount = totalAmountUanml ?? tier.priceUanml
-        let burn = totalBurnUanml ?? tier.burnUanml
-        return buildURL(action: "enter_lottery", params: [
+
+        let payout = try EarthNoteCipher.makeBlindPayout(
+            toEkPub: recipientEkPub,
+            memo: "Zoo Casino R\(roundID)"
+        )
+        let msgObj: [String: Any] = [
+            "enter_round": [
+                "handle": handle,
+                "quantity": qty,
+                "payout_rho_hex": payout.rhoHex,
+                "payout_rcm_hex": payout.rcmHex,
+                "payout_ciphertext_hex": payout.ciphertextHex,
+            ]
+        ]
+        let msgData = try JSONSerialization.data(withJSONObject: msgObj, options: [.sortedKeys])
+        guard let msgJSON = String(data: msgData, encoding: .utf8) else { return nil }
+
+        let title: String
+        if totalAmountUanml == 0 {
+            title = "Claim Free Ticket #\(tier.ticketIndex)"
+        } else if qty == 1 {
+            title = "Buy Ticket #\(tier.ticketIndex) · \(ZooFormat.anml(totalAmountUanml)) ANML"
+        } else {
+            title = "Buy \(qty) Tickets · \(ZooFormat.anml(totalAmountUanml)) ANML"
+        }
+
+        return buildURL(action: "execute_contract_private", params: [
             "app": Self.appName,
             "callback": Self.callbackURL,
             "state": nonce,
             "contract": contract,
-            "round_id": String(roundID),
-            "handle": handle,
-            "ticket_index": String(tier.ticketIndex),
-            "quantity": String(qty),
-            "anml_multiple_bps": String(tier.anmlMultipleBps),
-            "amount_uanml": String(amount),
-            "burn_uanml": String(burn),
+            "title": title,
+            "denom": "uanml",
+            "amount": String(totalAmountUanml),
+            "msg": msgJSON,
         ])
     }
 
@@ -111,36 +129,6 @@ final class EarthWalletConnector {
         ])
     }
 
-    func makeEnterDerbyURL(contract: String, raceID: UInt64, handle: String, lane: UInt8, betIndex: Int, priceUanml: UInt64) -> URL? {
-        let nonce = UUID().uuidString.prefix(12).lowercased()
-        pendingStateNonce = nonce
-        return buildURL(action: "enter_derby", params: [
-            "app": Self.appName,
-            "callback": Self.callbackURL,
-            "state": nonce,
-            "contract": contract,
-            "race_id": String(raceID),
-            "handle": handle,
-            "lane": String(lane),
-            "bet_index": String(betIndex),
-            "amount_uanml": String(priceUanml),
-        ])
-    }
-
-    func makeSettleDerbyURL(contract: String, raceID: UInt64, drandRound: UInt64, signatureHex: String) -> URL? {
-        let nonce = UUID().uuidString.prefix(12).lowercased()
-        pendingStateNonce = nonce
-        let msg = "{\"settle_derby\":{\"drand_round\":\(drandRound),\"signature_hex\":\"\(signatureHex)\"}}"
-        return buildURL(action: "execute_contract", params: [
-            "app": Self.appName,
-            "callback": Self.callbackURL,
-            "state": nonce,
-            "contract": contract,
-            "title": "Settle Zoo Derby #\(raceID)",
-            "msg": msg,
-        ])
-    }
-
     @discardableResult
     func open(_ url: URL?) -> Bool {
         guard let url else { return false }
@@ -149,11 +137,10 @@ final class EarthWalletConnector {
     }
 
     enum CallbackResult: Equatable {
-        case connected(WalletSession)
-        case synced(WalletSession)
+        case connected(session: WalletSession, fvk: String?)
+        case privateContractExecuted(txHash: String, shieldedErthUerth: UInt64?, shieldedAnmlUanml: UInt64?, fvk: String?)
+        case contractExecuted(action: String, txHash: String, shieldedErthUerth: UInt64?, shieldedAnmlUanml: UInt64?, fvk: String?)
         case revoked
-        case ticketSubmitted(txHash: String, roundID: UInt64, ticketIndex: Int, shieldedErthUerth: UInt64?, shieldedAnmlUanml: UInt64?)
-        case contractExecuted(action: String, txHash: String, shieldedErthUerth: UInt64?, shieldedAnmlUanml: UInt64?)
         case cancelled(action: String)
         case error(message: String)
     }
@@ -169,7 +156,7 @@ final class EarthWalletConnector {
             uniquingKeysWith: { _, latest in latest }
         )
 
-        // Verify CSRF state nonce if one was initiated in this session (allow unsolicited pushes from Earth Wallet's Connections menu when state is empty).
+        // Verify CSRF state nonce if one was initiated in this session.
         if let expected = pendingStateNonce, let got = params["state"], !got.isEmpty, got != expected {
             return .error(message: "Wallet response state mismatch. Please retry.")
         }
@@ -192,38 +179,48 @@ final class EarthWalletConnector {
         let updatedErth = params["shielded_erth_uerth"].flatMap(UInt64.init)
         let updatedAnml = params["shielded_anml_uanml"].flatMap(UInt64.init)
 
+        // Validate viewing key if returned by Earth Wallet.
+        let rawFvk = params["fvk"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var validatedFvk: String? = nil
+        var derivedShieldedAddr = params["shielded_address"] ?? ""
+        if let rawFvk, !rawFvk.isEmpty, let decoded = try? EarthFullViewingKey.decode(rawFvk) {
+            validatedFvk = rawFvk
+            if derivedShieldedAddr.isEmpty {
+                derivedShieldedAddr = decoded.shieldedAddress
+            }
+        }
+
         switch action {
         case "connect", "sync":
             let session = WalletSession(
                 handle: params["handle"] ?? "",
                 registered: params["registered"] == "1",
                 address: params["address"] ?? "",
-                shieldedAddress: params["shielded_address"] ?? "",
-                publicErthUerth: 0,
+                shieldedAddress: derivedShieldedAddr,
                 shieldedErthUerth: updatedErth ?? 0,
                 shieldedAnmlUanml: updatedAnml ?? 0,
+                hasViewingKey: validatedFvk != nil,
+                lastScannedHeight: nil,
+                lastScannedAt: nil,
                 isSandboxDemo: false
             )
-            return action == "sync" ? .synced(session) : .connected(session)
+            return .connected(session: session, fvk: validatedFvk)
 
-        case "enter_lottery":
-            let txHash = params["txhash"] ?? ""
-            let roundID = UInt64(params["round_id"] ?? "") ?? 0
-            let ticketIndex = Int(params["ticket_index"] ?? "") ?? 1
-            return .ticketSubmitted(
-                txHash: txHash,
-                roundID: roundID,
-                ticketIndex: ticketIndex,
+        case "execute_contract_private":
+            return .privateContractExecuted(
+                txHash: params["txhash"] ?? "",
                 shieldedErthUerth: updatedErth,
-                shieldedAnmlUanml: updatedAnml
+                shieldedAnmlUanml: updatedAnml,
+                fvk: validatedFvk
             )
 
-        case "execute_contract", "enter_derby":
+        case "execute_contract":
             return .contractExecuted(
                 action: action,
                 txHash: params["txhash"] ?? "",
                 shieldedErthUerth: updatedErth,
-                shieldedAnmlUanml: updatedAnml
+                shieldedAnmlUanml: updatedAnml,
+                fvk: validatedFvk
             )
 
         default:

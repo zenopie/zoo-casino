@@ -1,28 +1,28 @@
 # Zoo Casino — Earth Network
 
-A luxury *Salon Privé* weekly lottery built specifically for Earth Network's passport proof-of-personhood, ERTH deflationary burn model, and Caretaker public-goods funding stream.
+A luxury *Salon Privé* weekly lottery built specifically for Earth Network (`earth-3`) using passport proof-of-personhood, shielded ANML entries & payouts, ERTH deflationary burns, Caretaker patronage, and Orchard-grade Full Viewing Key (`erthfvk1...`) balance scanning.
 
-## Live Mainnet (`earth-2`)
+## Network (`earth-3`)
 
-- **Code ID:** `1`
-- **Contract Address:** `earth14hj2tavq8fpesdwxxcu44rty3hh90vhujrvcmstl4zr3txmfvw9sc2aa9c`
-- **Caretaker `ADDRESS` Option:** `#2`
+- **Chain ID:** `earth-3`
+- **LCD:** `https://lcd.erth.network`
+- **Privacy Indexer:** `https://api.erth.network` (`/privacy/status` -> `/privacy/earth-3/<genesis>`)
 
 ## Mechanics
 
-- **1 ANML Base Price, Doubling Per Human:** Each weekly round snapshots the live `1 ANML` spot rate in `ERTH` from Earth's `x/dex` Pool 1 (`ANML/ERTH`). Ticket `#1` costs `1 ANML` equivalent in `ERTH`; each additional ticket by the same human in that round doubles (`2^(k-1)`: `1, 2, 4, 8, 16, 32, ... ANML` equivalent).
-- **Sybil-Resistant Per-Human Pricing:** Enforced via `/earth.personhood.v1.Query/Handle` keyed on `handle.owner` (the human's handle-scope nullifier), so changing `@handle` mid-round cannot reset the doubling ladder.
-- **Permanent ERTH Burn (`BankMsg::Burn`):** `10%` of Ticket `#1` and `15%` of doubling tickets (`#2+`) are permanently burned on-chain and counted under Earth's `wasm` burn counter (`/earth/earth/v1/burns`).
-- **Rollover Grand Jackpot + Guaranteed Weekly Winners:** Post-burn ticket proceeds split `65%` into the Rollover Grand Jackpot and `35%` into Guaranteed Weekly Winners (1 Salon Grand Prize + up to 5 Lucky Human prizes paid every draw).
-- **Shielded ERTH Payouts:** On entry, the contract decodes the handle's `erthz1...` shielded address and computes `payout_pc = Poseidon2(TagPC, owner_pk, rho, rcm)` on-chain, cryptographically locking automatic `/earth.shielded.v1.MsgShield` payouts strictly to that human's shielded balance.
-- **Caretaker `ADDRESS` Option:** Listed permissionlessly via `MsgAddAddressOption` (`claimer = ""`) pointing at the contract address. Swept Caretaker ERTH flows `80%` to the Rollover Grand Jackpot and `20%` to Guaranteed Weekly Winners.
+- **Free Ticket #1 + Linear ANML Ladder Per Human:** Every verified human gets Ticket `#1` **FREE** (`0 ANML`); each additional ticket in the round steps linearly (`1, 2, 3, ... ANML`, up to 50 tickets/human), paid in shielded `uanml` via `MsgExecuteContractPrivate`.
+- **Sybil-Resistant Per-Human Pricing:** Enforced via `/earth.personhood.v1.Query/Handle` keyed on `handle.owner` (the human's handle-scope nullifier), so changing `@handle` mid-round cannot reset the ticket ladder.
+- **Permanent ERTH Burn (`SwapVault`):** `10%` of paid ticket ANML is swapped to `uerth` on Pool 1 and permanently burned on-chain (`burn_output: true`).
+- **Rollover Grand Jackpot + Guaranteed Weekly Mini Prizes:** Paid ticket proceeds split `70%` into the Rollover Grand Jackpot and `20%` into Guaranteed Weekly Mini Prizes (60% Main Winner + 40% split across up to 5 Lucky Humans every draw).
+- **Shielded ANML Payouts:** On entry, the client encrypts a fresh value-blind v2 payout note (177 bytes) to the player's `ek_pub` and the contract computes `payout_pc = Poseidon2(TagPC, owner_pk, rho, rcm)` on-chain, locking `MintShieldedNote` payouts directly to that human's shielded ANML balance.
+- **Caretaker `ADDRESS` Option:** Listed permissionlessly via `MsgAddAddressOption` (`claimer = ""`) pointing at the contract address. Swept Caretaker ERTH is atomically swapped to ANML and routed `80%` to the Rollover Grand Jackpot and `20%` to Mini Prizes.
 - **Unbiasable Randomness:** Verified on-chain against League of Entropy **drand Quicknet** BLS12-381 beacons.
 
 ## Layout
 
-- `contract/` — CosmWasm contract (`zoo-casino-lottery`), BN254 Poseidon2 verifier, drand Quicknet BLS verifier, Earth gRPC queries, and unit tests.
-- `scripts/` — Deployment + Caretaker `ADDRESS` option registration (`deploy-and-register-caretaker.sh`) and permissionless drand settlement (`settle-round.sh`).
-- `ios/` — Standalone SwiftUI iOS app (`ZooCasino.xcodeproj`) styled as a Monte Carlo dark-luxury salon, hooking into `EarthWallet` over `earthwallet://v1/...` (`connect`, `enter_lottery`, `vote_caretaker`).
+- `contract/` — CosmWasm contract (`zoo-casino-lottery`), BN254 Poseidon2 verifier, drand Quicknet BLS verifier, Earth gRPC & custom wasm_vault queries/messages, and unit tests.
+- `scripts/` — Deployment + Caretaker `ADDRESS` option registration (`deploy-and-register-caretaker.sh`), permissionless drand settlement (`settle-round.sh`), and TestFlight archive/upload (`upload-testflight.sh`).
+- `ios/` — Standalone SwiftUI iOS app (`ZooCasino.xcodeproj`) styled as a Monte Carlo dark-luxury salon, featuring a pure-Swift EarthView FVK (`erthfvk1...`) balance scanner (zero Barretenberg, zero app switching to refresh balances) and Earth Wallet `earthwallet://v1/...` deep-link integration (`connect?scope=fvk`, `execute_contract_private`, `execute_contract`, `vote_caretaker`).
 
 ## Quick Commands
 

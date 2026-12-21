@@ -7,10 +7,6 @@ use cosmwasm_std::{
     Reply, Response, StdError, StdResult, SubMsg, SubMsgResult, Uint128, Uint256,
 };
 
-use crate::derby::{
-    execute_enter_derby, execute_settle_derby, init_derby_race, query_current_derby,
-    query_human_derby_bets, query_recent_derby_races,
-};
 use crate::drand::{derive_uniform_u64, target_drand_round, verify_quicknet_signature};
 use crate::earth::{
     decode_shielded_address, msg_claim_caretaker, msg_deposit_to_vault, msg_mint_shielded_note,
@@ -105,71 +101,36 @@ pub fn instantiate(
         caretaker_jackpot_bps,
         allow_insecure_dev_beacon: msg.allow_insecure_dev_beacon.unwrap_or(false),
     };
-    init_v2_state(deps, &env, config)
+    init_state(deps, &env, config)
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(
     deps: DepsMut<EarthCustomQuery>,
-    env: Env,
+    _env: Env,
     msg: MigrateMsg,
 ) -> Result<Response<EarthCustomMsg>, ContractError> {
-    // Preserve v1 admin, denoms, and Caretaker Option #2 when migrating in place.
-    #[cosmwasm_schema::cw_serde]
-    struct LegacyConfig {
-        admin: cosmwasm_std::Addr,
-        erth_denom: String,
-        anml_denom: String,
-        anml_pool_id: u64,
-        round_duration_seconds: u64,
-        burn_bps: u16,
-        extra_ticket_burn_bps: u16,
-        grand_jackpot_bps: u16,
-        min_jackpot_odds: u64,
-        max_tickets_per_human: u32,
-        caretaker_option_id: Option<u64>,
-        caretaker_jackpot_bps: u16,
-        allow_insecure_dev_beacon: bool,
+    let mut config = CONFIG.load(deps.storage)?;
+    if let Some(base_price_uanml) = msg.base_price_uanml {
+        validate_config_values(
+            base_price_uanml,
+            config.round_duration_seconds,
+            config.burn_bps,
+            config.extra_ticket_burn_bps,
+            config.grand_jackpot_bps,
+            config.caretaker_jackpot_bps,
+            config.min_jackpot_odds,
+            config.max_tickets_per_human,
+        )?;
+        config.base_price_uanml = base_price_uanml;
+        CONFIG.save(deps.storage, &config)?;
     }
-    let legacy: LegacyConfig = cw_storage_plus::Item::<LegacyConfig>::new("config").load(deps.storage)?;
-    let base_price_uanml = msg
-        .base_price_uanml
-        .unwrap_or_else(|| Uint128::new(DEFAULT_BASE_PRICE_UANML));
-    let burn_bps = DEFAULT_BURN_BPS;
-    let extra_ticket_burn_bps = DEFAULT_EXTRA_TICKET_BURN_BPS;
-    let grand_jackpot_bps = DEFAULT_GRAND_JACKPOT_BPS;
-    let max_tickets_per_human = DEFAULT_MAX_TICKETS_PER_HUMAN;
-    validate_config_values(
-        base_price_uanml,
-        legacy.round_duration_seconds,
-        burn_bps,
-        extra_ticket_burn_bps,
-        grand_jackpot_bps,
-        legacy.caretaker_jackpot_bps,
-        legacy.min_jackpot_odds,
-        max_tickets_per_human,
-    )?;
-
-    let config = Config {
-        admin: legacy.admin,
-        erth_denom: legacy.erth_denom,
-        anml_denom: legacy.anml_denom,
-        anml_pool_id: legacy.anml_pool_id,
-        base_price_uanml,
-        round_duration_seconds: legacy.round_duration_seconds,
-        burn_bps,
-        extra_ticket_burn_bps,
-        grand_jackpot_bps,
-        min_jackpot_odds: legacy.min_jackpot_odds,
-        max_tickets_per_human,
-        caretaker_option_id: legacy.caretaker_option_id,
-        caretaker_jackpot_bps: legacy.caretaker_jackpot_bps,
-        allow_insecure_dev_beacon: legacy.allow_insecure_dev_beacon,
-    };
-    init_v2_state(deps, &env, config)
+    Ok(Response::new()
+        .add_attribute("action", "migrate")
+        .add_attribute("base_price_uanml", config.base_price_uanml.to_string()))
 }
 
-fn init_v2_state(
+fn init_state(
     deps: DepsMut<EarthCustomQuery>,
     env: &Env,
     config: Config,
@@ -210,10 +171,9 @@ fn init_v2_state(
             total_tickets_sold: 0,
         },
     )?;
-    init_derby_race(deps, env, 1, Uint128::zero())?;
 
     Ok(Response::new()
-        .add_attribute("action", "init_v2_anml")
+        .add_attribute("action", "instantiate")
         .add_attribute("round_id", "1")
         .add_attribute("base_price_uanml", base_price.to_string())
         .add_attribute("ends_at", ends_at.to_string()))
@@ -252,27 +212,6 @@ pub fn execute(
             drand_round,
             signature_hex,
         } => execute_settle_round(deps, env, drand_round, signature_hex),
-        ExecuteMsg::EnterDerby {
-            handle,
-            lane,
-            quantity,
-            payout_rho_hex,
-            payout_rcm_hex,
-            payout_ciphertext_hex,
-        } => execute_enter_derby(
-            deps,
-            env,
-            handle,
-            lane,
-            quantity.unwrap_or(1),
-            payout_rho_hex,
-            payout_rcm_hex,
-            payout_ciphertext_hex,
-        ),
-        ExecuteMsg::SettleDerby {
-            drand_round,
-            signature_hex,
-        } => execute_settle_derby(deps, env, drand_round, signature_hex),
         ExecuteMsg::SetCaretakerOption { option_id } => {
             execute_set_caretaker_option(deps, info, option_id)
         }
@@ -1117,13 +1056,6 @@ pub fn query(deps: Deps<EarthCustomQuery>, env: Env, msg: QueryMsg) -> StdResult
                 .collect();
             to_json_binary(&RecentDrawsResponse { draws })
         }
-        QueryMsg::CurrentDerby {} => to_json_binary(&query_current_derby(deps)?),
-        QueryMsg::RecentDerbyRaces { limit } => {
-            to_json_binary(&query_recent_derby_races(deps, limit.unwrap_or(8))?)
-        }
-        QueryMsg::HumanDerbyBets { handle, race_id } => {
-            to_json_binary(&query_human_derby_bets(deps, &handle, race_id)?)
-        }
     }
 }
 
@@ -1368,28 +1300,6 @@ pub(crate) fn lottery_ticket_price(
         return Ok((0, Uint128::zero()));
     }
     let mult = (ticket_index - 1) as u64;
-    let mult_bps = mult
-        .checked_mul(BPS_DENOM as u64)
-        .ok_or(ContractError::MaxTicketsReached { max: max_tickets })?;
-    let price = base_price_uanml
-        .checked_mul(Uint128::from(mult))
-        .map_err(|_| ContractError::MaxTicketsReached { max: max_tickets })?;
-    Ok((mult_bps, price))
-}
-
-/// Exact doubling per-ticket pricing (`2^(k-1)`) used by Zoo Derby:
-/// Bet #1 = 1x, Bet #2 = 2x, Bet #3 = 4x, ...
-pub(crate) fn stepped_ticket_price(
-    base_price_uanml: Uint128,
-    ticket_index: u32,
-    max_tickets: u32,
-) -> Result<(u64, Uint128), ContractError> {
-    if ticket_index == 0 || ticket_index > max_tickets {
-        return Err(ContractError::MaxTicketsReached { max: max_tickets });
-    }
-    let mult = 1u64
-        .checked_shl(ticket_index - 1)
-        .ok_or(ContractError::MaxTicketsReached { max: max_tickets })?;
     let mult_bps = mult
         .checked_mul(BPS_DENOM as u64)
         .ok_or(ContractError::MaxTicketsReached { max: max_tickets })?;
@@ -1964,5 +1874,49 @@ mod tests {
         assert_eq!(r.grand_jackpot_uanml, Uint128::new(920_000));
         assert_eq!(r.guaranteed_pool_uanml, Uint128::new(230_000));
         assert_eq!(r.caretaker_inflow_uanml, Uint128::new(1_150_000));
+    }
+
+    #[test]
+    fn migrate_preserves_state_and_updates_optional_base_price() {
+        let mut deps = mock_earth_deps(HashMap::new(), 10, 0);
+        let env = mock_env();
+        let admin = deps.api.addr_make("admin");
+
+        instantiate(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&admin, &[]),
+            InstantiateMsg {
+                admin: None,
+                erth_denom: None,
+                anml_denom: None,
+                anml_pool_id: Some(1),
+                base_price_uanml: Some(Uint128::new(1_000_000)),
+                round_duration_seconds: Some(604_800),
+                burn_bps: Some(1_000),
+                extra_ticket_burn_bps: Some(1_000),
+                grand_jackpot_bps: Some(7_000),
+                min_jackpot_odds: Some(1_000),
+                max_tickets_per_human: Some(50),
+                caretaker_option_id: Some(2),
+                caretaker_jackpot_bps: Some(8_000),
+                allow_insecure_dev_beacon: Some(true),
+            },
+        )
+        .unwrap();
+
+        migrate(
+            deps.as_mut(),
+            env.clone(),
+            MigrateMsg {
+                base_price_uanml: Some(Uint128::new(2_000_000)),
+            },
+        )
+        .unwrap();
+
+        let cfg: ConfigResponse =
+            from_json(query(deps.as_ref(), env.clone(), QueryMsg::Config {}).unwrap()).unwrap();
+        assert_eq!(cfg.base_price_uanml, Uint128::new(2_000_000));
+        assert_eq!(cfg.caretaker_option_id, Some(2));
     }
 }

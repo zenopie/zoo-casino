@@ -260,7 +260,7 @@ struct ZooMenuSheet: View {
                     .padding(.horizontal, 8)
                 }
 
-                Text("Zoo Casino · earth-2")
+                Text("Zoo Casino · \(ZooConfig.chainID)")
                     .font(SalonTheme.mono(11))
                     .foregroundStyle(SalonTheme.ash)
                     .padding(.vertical, 20)

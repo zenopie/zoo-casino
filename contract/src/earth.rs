@@ -8,7 +8,7 @@ use crate::error::ContractError;
 use crate::poseidon2::fr_from_be_bytes_canonical;
 
 // -----------------------------------------------------------------------------
-// Earth Network Custom CosmWasm Queries & Messages (v1.8.0)
+// Earth Network Custom CosmWasm Queries & Messages (earth-3)
 // Matches earth-network-chain/app/wasm_membership.go and app/wasm_vault.go
 // -----------------------------------------------------------------------------
 
@@ -179,14 +179,6 @@ pub fn msg_deposit_to_vault(denom: String, amount: u128) -> CosmosMsg<EarthCusto
 // Earth Network protobuf query & message types (matching earth-network-chain)
 // -----------------------------------------------------------------------------
 
-#[derive(Clone, PartialEq, Message)]
-pub struct ProtoCoin {
-    #[prost(string, tag = "1")]
-    pub denom: String,
-    #[prost(string, tag = "2")]
-    pub amount: String,
-}
-
 // --- x/personhood ---
 
 #[derive(Clone, PartialEq, Message)]
@@ -226,34 +218,6 @@ pub struct QueryRegistrationCountRequest {}
 pub struct QueryRegistrationCountResponse {
     #[prost(uint64, tag = "1")]
     pub count: u64,
-}
-
-// --- x/dex ---
-
-#[derive(Clone, PartialEq, Message)]
-pub struct QueryGetPoolRequest {
-    #[prost(uint64, tag = "1")]
-    pub pool_id: u64,
-}
-
-#[derive(Clone, PartialEq, Message)]
-pub struct PoolView {
-    #[prost(uint64, tag = "1")]
-    pub pool_id: u64,
-    #[prost(message, optional, tag = "2")]
-    pub reserve_erth: Option<ProtoCoin>,
-    #[prost(message, optional, tag = "3")]
-    pub reserve_token: Option<ProtoCoin>,
-    #[prost(string, tag = "4")]
-    pub volume_erth: String,
-    #[prost(uint64, tag = "5")]
-    pub last_traded_day: u64,
-}
-
-#[derive(Clone, PartialEq, Message)]
-pub struct QueryGetPoolResponse {
-    #[prost(message, optional, tag = "1")]
-    pub pool: Option<PoolView>,
 }
 
 // --- x/allocation ---
@@ -353,17 +317,6 @@ pub fn query_registration_count<Q: CustomQuery>(deps: Deps<Q>) -> StdResult<u64>
     let resp = QueryRegistrationCountResponse::decode(raw.as_slice())
         .map_err(|e| StdError::generic_err(format!("decode QueryRegistrationCountResponse: {e}")))?;
     Ok(resp.count)
-}
-
-pub fn query_pool<Q: CustomQuery>(deps: Deps<Q>, pool_id: u64) -> StdResult<Option<PoolView>> {
-    let req = QueryGetPoolRequest { pool_id };
-    let raw: Binary = deps.querier.query_grpc(
-        "/earth.dex.v1.Query/GetPool".to_string(),
-        Binary::from(req.encode_to_vec()),
-    )?;
-    let resp = QueryGetPoolResponse::decode(raw.as_slice())
-        .map_err(|e| StdError::generic_err(format!("decode QueryGetPoolResponse: {e}")))?;
-    Ok(resp.pool)
 }
 
 pub fn query_caretaker_option<Q: CustomQuery>(

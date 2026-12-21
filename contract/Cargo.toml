@@ -2,7 +2,7 @@
 name = "zoo-casino-lottery"
 version = "0.1.0"
 edition = "2021"
-description = "Zoo Casino — Earth Network human-unique doubling lottery with ERTH burn, Caretaker patronage, and shielded ERTH payouts"
+description = "Zoo Casino — Earth Network human-unique shielded ANML lottery with ERTH burn, Caretaker patronage, and shielded ANML payouts"
 license = "MIT"
 
 [lib]
