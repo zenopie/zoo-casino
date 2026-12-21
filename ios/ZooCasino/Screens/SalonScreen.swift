@@ -310,7 +310,7 @@ struct SalonScreen: View {
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    MenagerieCrest(tier: tier.ticketIndex, size: 34)
+                    MenagerieCrest(tier: tier.ticketIndex, size: 42)
                     Spacer()
                     if tier.owned {
                         Text("HELD")

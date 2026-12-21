@@ -45,11 +45,11 @@ struct VaultScreen: View {
         } label: {
             HStack(spacing: 14) {
                 // Overlapping preview medallions across eras
-                HStack(spacing: -10) {
-                    MenagerieCrest(tier: 1, size: 30, unlocked: true)
-                    MenagerieCrest(tier: 20, size: 30, unlocked: true)
-                    MenagerieCrest(tier: 38, size: 30, unlocked: true)
-                    MenagerieCrest(tier: 50, size: 30, unlocked: true)
+                HStack(spacing: -8) {
+                    MenagerieCrest(tier: 1, size: 32, unlocked: true)
+                    MenagerieCrest(tier: 14, size: 32, unlocked: true)
+                    MenagerieCrest(tier: 30, size: 32, unlocked: true)
+                    MenagerieCrest(tier: 50, size: 32, unlocked: true)
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
@@ -136,8 +136,8 @@ struct VaultScreen: View {
                     .tracking(1.5)
                     .foregroundStyle(SalonTheme.gold)
 
-                MenagerieCrest(tier: max(1, tier), size: 68, unlocked: unlocked)
-                    .padding(.vertical, 4)
+                MenagerieCrest(tier: max(1, tier), size: 78, unlocked: unlocked)
+                    .padding(.vertical, 2)
 
                 VStack(spacing: 3) {
                     Text(unlocked ? spec.name : "None")

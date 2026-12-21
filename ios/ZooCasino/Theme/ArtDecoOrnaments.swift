@@ -89,11 +89,11 @@ enum ZooBadgeEra: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .menagerie: "I · SOVEREIGN & MENAGERIE"
-        case .gemstone: "II · SILVER & GEMSTONE"
-        case .goldGuild: "III · GOLD GUILD"
-        case .imperial: "IV · IMPERIAL STARBURST"
-        case .apexPrism: "V · APEX PRISM"
+        case .menagerie: "I · BLACKENED STEEL & PEWTER"
+        case .gemstone: "II · ANTIQUE BRONZE"
+        case .goldGuild: "III · PLATINUM & 24K PLAQUES"
+        case .imperial: "IV · 24K GOLD & OBSIDIAN"
+        case .apexPrism: "V · GRAND GOLD & EMERALD"
         }
     }
 
@@ -203,16 +203,46 @@ struct ZooBadgeSpec {
             }
         }()
 
+        let eraMetalLabel: String = {
+            switch era {
+            case .menagerie: return "SATIN PEWTER"
+            case .gemstone:  return "ANTIQUE BRONZE"
+            case .goldGuild: return "PLATINUM & 24K GOLD"
+            case .imperial:  return "24K GOLD & OBSIDIAN"
+            case .apexPrism: return "GRAND GOLD & EMERALD"
+            }
+        }()
+
+        let eraAccent: Color = {
+            switch era {
+            case .menagerie: return t == 1 ? SalonTheme.emeraldAccent : Color(hex: 0xB8C2CE)
+            case .gemstone:  return Color(hex: 0xD9A06F)
+            case .goldGuild: return Color(hex: 0xE8CF92)
+            case .imperial:  return Color(hex: 0xF0C968)
+            case .apexPrism: return Color(hex: 0x6EE0B8)
+            }
+        }()
+
+        let eraGlow: Color = {
+            switch era {
+            case .menagerie: return t == 1 ? SalonTheme.emeraldAccent.opacity(0.28) : Color.clear
+            case .gemstone:  return Color(hex: 0xC98B55).opacity(0.24)
+            case .goldGuild: return Color(hex: 0xDFC484).opacity(0.32)
+            case .imperial:  return Color(hex: 0xE8BD58).opacity(0.40)
+            case .apexPrism: return Color(hex: 0x4EC496).opacity(t == 50 ? 0.55 : 0.42)
+            }
+        }()
+
         return ZooBadgeSpec(
             tier: t,
             name: entry.0,
-            metalLabel: entry.1,
+            metalLabel: eraMetalLabel,
             roman: roman,
             era: era,
             rimColors: entry.3.map { Color(hex: $0) },
             coreColors: entry.4.map { Color(hex: $0) },
-            accentColor: Color(hex: entry.5),
-            glowColor: Color(hex: entry.6).opacity(era == .apexPrism ? 0.65 : (era == .imperial ? 0.54 : (era == .goldGuild ? 0.46 : 0.36))),
+            accentColor: eraAccent,
+            glowColor: eraGlow,
             symbol: entry.2,
             hasSunburst: t >= 11,
             hasStarburst: t >= 31,
@@ -239,8 +269,8 @@ struct ZooBadgeSpec {
     }
 }
 
-/// Escalating luxury collector badge representing Zoo Casino's 50 ticket tiers.
-/// Scales cleanly from compact 28pt plaques up to 96pt Vault showcase medallions.
+/// Escalating 3D sculpted Monte Carlo bas-relief collector medallion for Zoo Casino's 50 tiers.
+/// Scales cleanly from compact 34pt ticket plaques up to 96pt Vault showcase medallions.
 struct MenagerieCrest: View {
     let tier: Int
     var size: CGFloat = 28
@@ -249,157 +279,27 @@ struct MenagerieCrest: View {
     private var spec: ZooBadgeSpec { ZooBadgeSpec.forTier(tier) }
 
     var body: some View {
-        let rimGradient = LinearGradient(
-            colors: unlocked ? spec.rimColors : [SalonTheme.obsidianHairline, SalonTheme.ash.opacity(0.45)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        let coreGradient = RadialGradient(
-            colors: unlocked ? spec.coreColors : [SalonTheme.obsidianElevated, SalonTheme.obsidian],
-            center: .center,
-            startRadius: 1,
-            endRadius: size * 0.55
-        )
-        let medalSize = spec.hasDoubleStarburst ? size * 0.78 : (spec.hasStarburst ? size * 0.82 : size * 0.94)
+        let assetName = String(format: "badge_medallion_%02d", spec.tier)
 
         ZStack {
-            // Soft outer aura (scales up across eras)
-            if unlocked && tier >= 7 {
+            if unlocked && spec.glowColor != .clear {
                 Circle()
                     .fill(spec.glowColor)
-                    .frame(width: size * (spec.hasDoubleStarburst ? 1.12 : 1.04), height: size * (spec.hasDoubleStarburst ? 1.12 : 1.04))
-                    .blur(radius: size * (spec.hasDoubleStarburst ? 0.26 : (spec.hasStarburst ? 0.22 : 0.15)))
+                    .frame(width: size * 0.96, height: size * 0.96)
+                    .blur(radius: size * (spec.era == .apexPrism ? 0.24 : 0.16))
             }
 
-            // Era V (Tiers 41 - 50): Secondary counter-rotated imperial starburst halo
-            if spec.hasDoubleStarburst {
-                let outerPts = tier >= 48 ? 16 : 12
-                StarburstBadgeShape(points: outerPts, innerRatio: 0.74)
-                    .fill(rimGradient.opacity(unlocked ? 0.24 : 0.08))
-                    .frame(width: size * 1.04, height: size * 1.04)
-                    .rotationEffect(.degrees(180.0 / Double(outerPts)))
-                StarburstBadgeShape(points: outerPts, innerRatio: 0.74)
-                    .stroke(rimGradient.opacity(unlocked ? 0.65 : 0.2), lineWidth: max(0.6, size * 0.018))
-                    .frame(width: size * 1.04, height: size * 1.04)
-                    .rotationEffect(.degrees(180.0 / Double(outerPts)))
-            }
-
-            // Era IV & V (Tiers 31 - 50): Ornate starburst halo behind the medallion
-            if spec.hasStarburst {
-                let pts = tier >= 46 ? 12 : (tier >= 36 ? 10 : 8)
-                StarburstBadgeShape(points: pts, innerRatio: spec.hasDoubleStarburst ? 0.72 : 0.76)
-                    .fill(rimGradient.opacity(unlocked ? 0.36 : 0.14))
-                    .frame(width: size, height: size)
-                StarburstBadgeShape(points: pts, innerRatio: spec.hasDoubleStarburst ? 0.72 : 0.76)
-                    .stroke(rimGradient.opacity(unlocked ? 0.94 : 0.3), lineWidth: max(0.7, size * 0.024))
-                    .frame(width: size, height: size)
-            }
-
-            // Main faceted badge body
-            OctagonShape()
-                .fill(coreGradient)
-                .frame(width: medalSize, height: medalSize)
-
-            // Era II+ (Tiers 11 - 50): Engraved radial sunburst rays inside the enamel
-            if spec.hasSunburst && unlocked {
-                SunburstRaysShape(rays: tier >= 21 ? 16 : 12)
-                    .stroke(spec.accentColor.opacity(tier >= 31 ? 0.28 : 0.18), lineWidth: max(0.5, size * 0.014))
-                    .frame(width: medalSize * 0.84, height: medalSize * 0.84)
-                    .clipShape(OctagonShape())
-            }
-
-            // Outer metallic bezel
-            OctagonShape()
-                .stroke(rimGradient, lineWidth: max(1.1, size * (tier >= 21 ? 0.056 : 0.042)))
-                .frame(width: medalSize, height: medalSize)
-
-            // Inner hairline inlay
-            OctagonShape()
-                .inset(by: max(2.2, medalSize * 0.1))
-                .stroke(rimGradient.opacity(unlocked ? 0.55 : 0.22), lineWidth: max(0.5, size * 0.018))
-                .frame(width: medalSize, height: medalSize)
-
-            // Era V inner diamond ring
-            if spec.hasDoubleStarburst && unlocked && size >= 44 {
-                Circle()
-                    .stroke(spec.accentColor.opacity(0.32), style: StrokeStyle(lineWidth: max(0.6, size * 0.014), dash: [2, 3]))
-                    .frame(width: medalSize * 0.68, height: medalSize * 0.68)
-            }
-
-            // Bezel studs & jewel pips (2 -> 4 -> 8)
-            if unlocked && tier >= 3 && size >= 34 {
-                let pipCount = spec.hasJewelPips ? 8 : (tier >= 7 ? 4 : 2)
-                ForEach(0 ..< pipCount, id: \.self) { idx in
-                    let angle = (Double(idx) / Double(pipCount)) * 2.0 * .pi - .pi / 2.0
-                    let radius = medalSize * 0.435
-                    Diamond()
-                        .fill(spec.accentColor)
-                        .frame(width: max(2.3, size * 0.062), height: max(2.3, size * 0.062))
-                        .offset(
-                            x: CGFloat(cos(angle)) * radius,
-                            y: CGFloat(sin(angle)) * radius
-                        )
-                }
-            }
-
-            // Center emblem (Tier 1 Sovereign uses crown.fill; Tiers 2-50 use PhyloPic natural silhouettes)
-            let silhouetteName = String(format: "badge_animal_%02d", spec.tier)
-            let useSilhouette = spec.tier >= 2
-            let iconGradient = unlocked
-                ? LinearGradient(
-                    colors: [Color.white.opacity(0.96), spec.accentColor],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                : LinearGradient(
-                    colors: [SalonTheme.ash.opacity(0.65), SalonTheme.ash.opacity(0.35)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-
-            VStack(spacing: size * 0.015) {
-                if spec.hasCrownPip && size >= 44 {
-                    Image(systemName: "crown.fill")
-                        .font(.system(size: size * 0.115, weight: .bold))
-                        .foregroundStyle(unlocked ? spec.accentColor : SalonTheme.ash)
-                }
-                if useSilhouette {
-                    let s = medalSize * (spec.hasCrownPip && size >= 44 ? 0.50 : 0.56)
-                    Image(silhouetteName)
-                        .renderingMode(.template)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: s, height: s)
-                        .foregroundStyle(iconGradient)
-                        .shadow(color: unlocked ? spec.glowColor : .clear, radius: size * 0.08)
-                } else {
-                    Image(systemName: spec.symbol)
-                        .font(.system(size: medalSize * 0.4, weight: .semibold))
-                        .foregroundStyle(iconGradient)
-                        .shadow(color: unlocked ? spec.glowColor : .clear, radius: size * 0.08)
-                }
-            }
-
-            // Tier cartouche pip at bottom rim when medium/large
-            if size >= 46 {
-                Text(spec.roman)
-                    .font(SalonTheme.displaySerif(max(7.5, size * 0.13), weight: .bold))
-                    .foregroundStyle(unlocked ? SalonTheme.obsidian : SalonTheme.stone)
-                    .padding(.horizontal, max(5, size * 0.09))
-                    .padding(.vertical, max(1.5, size * 0.024))
-                    .background(
-                        Capsule()
-                            .fill(unlocked ? rimGradient : LinearGradient(colors: [SalonTheme.obsidianSurface], startPoint: .top, endPoint: .bottom))
-                    )
-                    .overlay(
-                        Capsule()
-                            .stroke(SalonTheme.obsidian.opacity(0.65), lineWidth: 0.7)
-                    )
-                    .offset(y: medalSize * 0.46)
-            }
+            Image(assetName)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: size, height: size)
+                .saturation(unlocked ? 1.0 : 0.15)
+                .brightness(unlocked ? 0.0 : -0.18)
+                .opacity(unlocked ? 1.0 : 0.55)
+                .shadow(color: Color.black.opacity(unlocked ? 0.72 : 0.3), radius: size * 0.08, y: size * 0.05)
         }
         .frame(width: size, height: size)
-        .opacity(unlocked ? 1.0 : 0.58)
     }
 }
 

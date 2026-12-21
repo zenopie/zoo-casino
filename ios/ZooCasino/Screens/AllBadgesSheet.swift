@@ -200,9 +200,9 @@ struct AllBadgesSheet: View {
         } label: {
             ZStack(alignment: .topTrailing) {
                 VStack(spacing: 7) {
-                    MenagerieCrest(tier: tier, size: 54, unlocked: true)
+                    MenagerieCrest(tier: tier, size: 64, unlocked: true)
                         .opacity(unlocked ? 1.0 : 0.78)
-                        .padding(.top, 4)
+                        .padding(.top, 2)
 
                     VStack(spacing: 2) {
                         Text(spec.name.uppercased())
