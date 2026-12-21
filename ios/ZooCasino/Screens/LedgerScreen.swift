@@ -281,7 +281,7 @@ struct LedgerScreen: View {
                     .foregroundStyle(SalonTheme.emeraldAccent)
             }
 
-            mathRow("Ticket Price", "#1 FREE · then 1 · 2 · 4 · 8 ANML")
+            mathRow("Ticket Price", "#1 FREE · then 1 · 2 · 3 · 4… ANML")
             mathRow("Your Win Share", "your tickets / total tickets")
             mathRow("Jackpot Trigger", "min(tickets, N) / N   [N = max(50, humans)]")
 

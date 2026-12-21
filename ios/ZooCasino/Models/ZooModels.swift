@@ -541,13 +541,12 @@ enum ZooFormat {
         return fmt.string(from: NSNumber(value: value)) ?? "1"
     }
 
-    /// Weekly Lottery pricing: Ticket #1 is FREE (0 ANML), then doubles from Ticket #2 (`base * 2^(k-2)`).
+    /// Weekly Lottery linear pricing: Ticket #1 is FREE (0 ANML), then +1 base unit per ticket (`base * (k - 1)`).
     static func steppedTier(basePriceUanml: UInt64, ticketIndex: Int) -> (anmlMultipleBps: UInt64, priceUanml: UInt64) {
         if ticketIndex <= 1 {
             return (0, 0)
         }
-        let shift = UInt64(max(0, min(20, ticketIndex - 2)))
-        let mult = UInt64(1) << shift
+        let mult = UInt64(ticketIndex - 1)
         let multBps = mult.multipliedReportingOverflow(by: 10_000).partialValue
         let price = basePriceUanml.multipliedReportingOverflow(by: mult).partialValue
         return (multBps, price)

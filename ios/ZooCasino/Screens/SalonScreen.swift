@@ -273,7 +273,7 @@ struct SalonScreen: View {
     private var escalatorSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("TICKETS · 2× PER STEP")
+                Text("TICKETS · +1 ANML PER STEP")
                     .font(SalonTheme.smallCaps(10, weight: .semibold))
                     .tracking(2.0)
                     .foregroundStyle(SalonTheme.gold)

@@ -71,7 +71,7 @@ final class CasinoStore {
     // MARK: - Doubling Escalator Calculations
 
     var ownedCount: Int { myTickets.count }
-    var nextTicketIndex: Int { min(12, ownedCount + 1) }
+    var nextTicketIndex: Int { min(ZooBadgeSpec.totalBadges, ownedCount + 1) }
 
     /// Persisted all-time highest badge tier unlocked on this device (syncs upward from tickets).
     private static let highestBadgeKey = "zoo.casino.highestBadgeTier.v1"
@@ -119,7 +119,7 @@ final class CasinoStore {
     }
 
     var maxSelectableQuantity: Int {
-        max(1, min(4, 12 - ownedCount))
+        max(1, min(4, ZooBadgeSpec.totalBadges - ownedCount))
     }
 
     var clampedTicketQuantity: Int {
@@ -128,8 +128,9 @@ final class CasinoStore {
 
     /// Shows only the next 4 upcoming badges in the ticket shop (slides forward as you unlock).
     var escalatorTiers: [EscalatorTier] {
-        let start = ownedCount >= 12 ? 9 : nextTicketIndex
-        let end = min(12, start + 3)
+        let maxBadges = ZooBadgeSpec.totalBadges
+        let start = ownedCount >= maxBadges ? max(1, maxBadges - 3) : nextTicketIndex
+        let end = min(maxBadges, start + 3)
         return (start ... end).map { idx in
             let (multBps, price) = ZooFormat.steppedTier(basePriceUanml: basePriceUanml, ticketIndex: idx)
             let burnBps = idx <= 1 ? 0 : 1_000
@@ -152,7 +153,7 @@ final class CasinoStore {
 
     var selectedBuyTiers: [EscalatorTier] {
         let start = nextTicketIndex
-        let end = min(12, start + clampedTicketQuantity - 1)
+        let end = min(ZooBadgeSpec.totalBadges, start + clampedTicketQuantity - 1)
         return (start ... end).map { idx in
             let (multBps, price) = ZooFormat.steppedTier(basePriceUanml: basePriceUanml, ticketIndex: idx)
             let burnBps = idx <= 1 ? 0 : 1_000

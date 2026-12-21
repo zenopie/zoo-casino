@@ -3,6 +3,13 @@ import SwiftUI
 /// The Vault — active round embossed ticket stubs & provably fair past draws.
 struct VaultScreen: View {
     @Environment(CasinoStore.self) private var store
+    @State private var showAllBadges: Bool = {
+        #if targetEnvironment(simulator)
+        return UserDefaults.standard.bool(forKey: "demoAllBadges")
+        #else
+        return false
+        #endif
+    }()
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -13,6 +20,7 @@ struct VaultScreen: View {
                     .foregroundStyle(SalonTheme.goldMetallic)
 
                 badgeShowcasePair
+                allBadgesGalleryButton
                 activeTicketsSection
                 pastDrawsSection
                 Spacer(minLength: 28)
@@ -21,6 +29,56 @@ struct VaultScreen: View {
             .padding(.top, 8)
         }
         .refreshable { await store.refresh() }
+        .sheet(isPresented: $showAllBadges) {
+            AllBadgesSheet()
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    // MARK: - All 50 Badges Entry Button
+
+    private var allBadgesGalleryButton: some View {
+        let unlockedCount = min(ZooBadgeSpec.totalBadges, store.highestUnlockedBadgeTier)
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            showAllBadges = true
+        } label: {
+            HStack(spacing: 14) {
+                // Overlapping preview medallions across eras
+                HStack(spacing: -10) {
+                    MenagerieCrest(tier: 1, size: 30, unlocked: true)
+                    MenagerieCrest(tier: 20, size: 30, unlocked: true)
+                    MenagerieCrest(tier: 38, size: 30, unlocked: true)
+                    MenagerieCrest(tier: 50, size: 30, unlocked: true)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("ALL \(ZooBadgeSpec.totalBadges) BADGES")
+                        .font(SalonTheme.smallCaps(10.5, weight: .bold))
+                        .tracking(1.6)
+                        .foregroundStyle(SalonTheme.goldLight)
+                    Text("\(unlockedCount) / \(ZooBadgeSpec.totalBadges) unlocked · View collection")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(SalonTheme.stone)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(SalonTheme.gold.opacity(0.8))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .background(SalonTheme.obsidianSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(SalonTheme.goldDim.opacity(0.65), lineWidth: 0.8)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Current Round Badge & All-Time Highest Badge

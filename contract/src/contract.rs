@@ -38,7 +38,7 @@ const DEFAULT_EXTRA_TICKET_BURN_BPS: u16 = 1_000; // 10% for all paid tickets (#
 const DEFAULT_GRAND_JACKPOT_BPS: u16 = 7_000; // 70% of gross paid ticket ANML to Rollover Grand Jackpot (leaving 20% Mini Prizes)
 const DEFAULT_CARETAKER_JACKPOT_BPS: u16 = 8_000; // 80% of Caretaker-swapped ANML to Grand Jackpot
 const DEFAULT_MIN_JACKPOT_ODDS: u64 = 1_000;
-const DEFAULT_MAX_TICKETS_PER_HUMAN: u32 = 12; // Doubling up to 2048 ANML
+const DEFAULT_MAX_TICKETS_PER_HUMAN: u32 = 50; // #1 FREE, then 1..49 ANML linear (1,225 ANML max)
 const MAX_LUCKY_MINI_WINNERS: usize = 5;
 
 pub(crate) const REPLY_BURN_SWAP: u64 = 1;
@@ -137,6 +137,7 @@ pub fn migrate(
     let burn_bps = DEFAULT_BURN_BPS;
     let extra_ticket_burn_bps = DEFAULT_EXTRA_TICKET_BURN_BPS;
     let grand_jackpot_bps = DEFAULT_GRAND_JACKPOT_BPS;
+    let max_tickets_per_human = DEFAULT_MAX_TICKETS_PER_HUMAN;
     validate_config_values(
         base_price_uanml,
         legacy.round_duration_seconds,
@@ -145,7 +146,7 @@ pub fn migrate(
         grand_jackpot_bps,
         legacy.caretaker_jackpot_bps,
         legacy.min_jackpot_odds,
-        legacy.max_tickets_per_human,
+        max_tickets_per_human,
     )?;
 
     let config = Config {
@@ -159,7 +160,7 @@ pub fn migrate(
         extra_ticket_burn_bps,
         grand_jackpot_bps,
         min_jackpot_odds: legacy.min_jackpot_odds,
-        max_tickets_per_human: legacy.max_tickets_per_human,
+        max_tickets_per_human,
         caretaker_option_id: legacy.caretaker_option_id,
         caretaker_jackpot_bps: legacy.caretaker_jackpot_bps,
         allow_insecure_dev_beacon: legacy.allow_insecure_dev_beacon,
@@ -1309,8 +1310,8 @@ fn validate_config_values(
     if min_jackpot_odds == 0 {
         return Err(bad("min_jackpot_odds must be >= 1"));
     }
-    if max_tickets_per_human == 0 || max_tickets_per_human > 24 {
-        return Err(bad("max_tickets_per_human must be in 1..=24"));
+    if max_tickets_per_human == 0 || max_tickets_per_human > 100 {
+        return Err(bad("max_tickets_per_human must be in 1..=100"));
     }
     Ok(())
 }
@@ -1320,8 +1321,8 @@ pub(crate) fn normalize_handle(raw: &str) -> String {
 }
 
 /// Weekly Lottery pricing: Ticket #1 is FREE for every verified human,
-/// then doubles starting at Ticket #2 (`base * 2^(k-2)`):
-/// Ticket #1 = FREE (0 ANML), Ticket #2 = 1 ANML, Ticket #3 = 2 ANML, Ticket #4 = 4 ANML, ...
+/// then steps linearly by +1 base unit per ticket (`base * (k - 1)`):
+/// Ticket #1 = FREE (0 ANML), Ticket #2 = 1 ANML, Ticket #3 = 2 ANML, Ticket #4 = 3 ANML, ...
 pub(crate) fn lottery_ticket_price(
     base_price_uanml: Uint128,
     ticket_index: u32,
@@ -1333,9 +1334,7 @@ pub(crate) fn lottery_ticket_price(
     if ticket_index == 1 {
         return Ok((0, Uint128::zero()));
     }
-    let mult = 1u64
-        .checked_shl(ticket_index - 2)
-        .ok_or(ContractError::MaxTicketsReached { max: max_tickets })?;
+    let mult = (ticket_index - 1) as u64;
     let mult_bps = mult
         .checked_mul(BPS_DENOM as u64)
         .ok_or(ContractError::MaxTicketsReached { max: max_tickets })?;
@@ -1640,7 +1639,7 @@ mod tests {
                 extra_ticket_burn_bps: Some(1_000), // 10% burn for all paid tickets
                 grand_jackpot_bps: Some(7_000),     // 70% jackpot, 20% mini prizes
                 min_jackpot_odds: Some(1_000),
-                max_tickets_per_human: Some(12),
+                max_tickets_per_human: Some(50),
                 caretaker_option_id: Some(2),
                 caretaker_jackpot_bps: Some(8_000),
                 allow_insecure_dev_beacon: Some(true),
@@ -1648,34 +1647,34 @@ mod tests {
         )
         .unwrap();
 
-        // Quote Alice buying 3 tickets at once: #1 FREE (0) + #2 (1 ANML) + #3 (2 ANML) = 3 ANML
-        // 10/70/20 split -> Burn = 0.30 ANML, Jackpot = 2.10 ANML, Mini Pool = 0.60 ANML
+        // Quote Alice buying 4 tickets at once: #1 FREE (0) + #2 (1) + #3 (2) + #4 (3) = 6 ANML
+        // 10/70/20 split -> Burn = 0.60 ANML, Jackpot = 4.20 ANML, Mini Pool = 1.20 ANML
         let q: TicketQuoteResponse = from_json(
             query(
                 deps.as_ref(),
                 env.clone(),
                 QueryMsg::TicketQuote {
                     handle: "alice".to_string(),
-                    quantity: Some(3),
+                    quantity: Some(4),
                 },
             )
             .unwrap(),
         )
         .unwrap();
-        assert_eq!(q.total_price_uanml, Uint128::new(3_000_000));
-        assert_eq!(q.burn_anml_uanml, Uint128::new(300_000));
+        assert_eq!(q.total_price_uanml, Uint128::new(6_000_000));
+        assert_eq!(q.burn_anml_uanml, Uint128::new(600_000));
         assert_eq!(q.first_ticket_index, 1);
-        assert_eq!(q.last_ticket_index, 3);
+        assert_eq!(q.last_ticket_index, 4);
 
-        // Alice buys 3 tickets in ONE shielded ANML tx (3_000_000 uanml)
-        deps.querier.vault_deposit = vec![coin(3_000_000, "uanml")];
+        // Alice buys 4 tickets in ONE shielded ANML tx (6_000_000 uanml)
+        deps.querier.vault_deposit = vec![coin(6_000_000, "uanml")];
         let res = execute(
             deps.as_mut(),
             env.clone(),
             message_info(&caller, &[]),
             ExecuteMsg::EnterRound {
                 handle: "@Alice".to_string(),
-                quantity: Some(3),
+                quantity: Some(4),
                 payout_rho_hex: field_hex(1),
                 payout_rcm_hex: field_hex(2),
                 payout_ciphertext_hex: dummy_ct_hex(1),
@@ -1683,29 +1682,29 @@ mod tests {
         )
         .unwrap();
 
-        // Must emit SwapVault(uanml -> uerth, burn_output: true) for 300_000 uanml!
+        // Must emit SwapVault(uanml -> uerth, burn_output: true) for 600_000 uanml!
         assert_eq!(res.messages.len(), 1);
         assert_eq!(res.messages[0].id, REPLY_BURN_SWAP);
         assert_eq!(
             res.messages[0].msg,
             CosmosMsg::Custom(EarthCustomMsg::SwapVault {
                 denom_in: "uanml".to_string(),
-                amount_in: "300000".to_string(),
+                amount_in: "600000".to_string(),
                 denom_out: "uerth".to_string(),
                 min_amount_out: "1".to_string(),
                 burn_output: true,
             })
         );
 
-        // Deliver the SwapVault burn reply (0.30 ANML swapped into 25,995 ERTH and burned).
+        // Deliver the SwapVault burn reply (0.60 ANML swapped into 51,990 ERTH and burned).
         reply(
             deps.as_mut(),
             env.clone(),
-            make_swap_reply(REPLY_BURN_SWAP, "uerth", 25_995_000_000, true),
+            make_swap_reply(REPLY_BURN_SWAP, "uerth", 51_990_000_000, true),
         )
         .unwrap();
 
-        // Alice renames handle and tries claiming another free ticket -> rejected, must pay 4 ANML (ticket #4)!
+        // Alice renames handle and tries claiming another free ticket -> rejected, must pay 4 ANML (ticket #5)!
         deps.querier.vault_deposit = vec![];
         let err = execute(
             deps.as_mut(),
@@ -1749,12 +1748,12 @@ mod tests {
         let r: RoundResponse =
             from_json(query(deps.as_ref(), env.clone(), QueryMsg::CurrentRound {}).unwrap())
                 .unwrap();
-        assert_eq!(r.total_tickets, 4);
+        assert_eq!(r.total_tickets, 5);
         assert_eq!(r.unique_humans, 2);
-        assert_eq!(r.grand_jackpot_uanml, Uint128::new(2_100_000));
-        assert_eq!(r.guaranteed_pool_uanml, Uint128::new(600_000));
-        assert_eq!(r.round_burned_uerth, Uint128::new(25_995_000_000));
-        assert_eq!(r.round_burned_anml_uanml, Uint128::new(300_000));
+        assert_eq!(r.grand_jackpot_uanml, Uint128::new(4_200_000));
+        assert_eq!(r.guaranteed_pool_uanml, Uint128::new(1_200_000));
+        assert_eq!(r.round_burned_uerth, Uint128::new(51_990_000_000));
+        assert_eq!(r.round_burned_anml_uanml, Uint128::new(600_000));
 
         // Settle and verify winners are paid via MintShieldedNote in uanml!
         let mut settle_env = env.clone();
