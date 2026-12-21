@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Security
 import SwiftUI
 
 @Observable
@@ -183,9 +184,63 @@ final class CasinoStore {
         escalatorTiers.first(where: { $0.ticketIndex == previewTierIndex }) ?? nextTierToBuy
     }
 
+    // MARK: - Shared Keychain Group Silent Balance Sync
+
+    private static let sharedKeychainGroup = "XD8VH8WKVX.network.erth.shared"
+    private static let sharedKeychainService = "network.erth.shared.snapshot"
+    private static let sharedKeychainAccount = "v1"
+
+    private struct SharedEarthWalletSnapshot: Codable {
+        let handle: String
+        let registered: Bool
+        let address: String
+        let shieldedAddress: String
+        let shieldedErthUerth: UInt64
+        let shieldedAnmlUanml: UInt64
+        let approvedSchemes: [String]
+        let updatedAt: Date
+    }
+
+    /// Reads the latest shielded balances published by Earth Wallet into the shared
+    /// Keychain group — zero app switching. If the user disconnected Zoo Casino inside
+    /// Earth Wallet's Settings -> Connections, clears the local session.
+    func syncFromSharedAppGroup() {
+        guard let current = wallet, !current.isSandboxDemo else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.sharedKeychainService,
+            kSecAttrAccount as String: Self.sharedKeychainAccount,
+            kSecAttrAccessGroup as String: Self.sharedKeychainGroup,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data,
+              let snap = try? JSONDecoder().decode(SharedEarthWalletSnapshot.self, from: data) else {
+            return
+        }
+        guard snap.approvedSchemes.contains("zoocasino") else {
+            disconnectWallet()
+            return
+        }
+        var updated = current
+        if !snap.handle.isEmpty { updated.handle = snap.handle }
+        updated.registered = snap.registered
+        if !snap.address.isEmpty { updated.address = snap.address }
+        if !snap.shieldedAddress.isEmpty { updated.shieldedAddress = snap.shieldedAddress }
+        updated.shieldedErthUerth = snap.shieldedErthUerth
+        updated.shieldedAnmlUanml = snap.shieldedAnmlUanml
+        if updated != current {
+            wallet = updated
+            updated.save()
+        }
+    }
+
     // MARK: - Refresh from Earth Network LCD
 
     func refresh() async {
+        syncFromSharedAppGroup()
         isRefreshing = true
         defer { isRefreshing = false }
 

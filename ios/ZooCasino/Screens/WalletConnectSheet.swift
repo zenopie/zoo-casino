@@ -39,6 +39,9 @@ struct WalletConnectSheet: View {
             }
             .padding(24)
         }
+        .onAppear {
+            store.syncFromSharedAppGroup()
+        }
     }
 
     private func connectedView(_ wallet: WalletSession) -> some View {
