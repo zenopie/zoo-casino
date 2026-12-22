@@ -311,10 +311,10 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      {/* Slim Header — reserves top-right clearance for Earth Wallet's Mini-App Capsule */}
+      {/* Slim Salon Header — metallic gold logo + wordmark, aligned cleanly with Mini-App Capsule */}
       <header className={`top-bar ${isInWalletBrowser ? "top-bar--mini-capsule" : ""}`}>
         <button type="button" className="brand-mark" onClick={() => setTab("lottery")}>
-          <img src="/zoo-logo.png" alt="Zoo Casino" className="brand-logo" />
+          <span className="brand-logo-mask" aria-hidden="true" />
           <span className="brand-title">ZOO CASINO</span>
         </button>
 
@@ -329,7 +329,10 @@ export const App: React.FC = () => {
               <span className="wallet-pill-bal">{formatAnml(wallet.shieldedAnmlUanml)} ANML</span>
             </>
           ) : (
-            <span>Connect</span>
+            <>
+              <span className="wallet-dot wallet-dot--idle" />
+              <span>Connect</span>
+            </>
           )}
         </button>
       </header>

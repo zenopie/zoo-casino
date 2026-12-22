@@ -45,7 +45,6 @@ export const SalonView: React.FC<SalonViewProps> = ({
   nowSec,
   quantity,
   onQuantityChange,
-  previewTierIdx,
   onPreviewTierChange,
   isSubmitting,
   isSettling,
@@ -77,8 +76,6 @@ export const SalonView: React.FC<SalonViewProps> = ({
   const grandJackpot = toBigIntSafe(round.grand_jackpot_uanml);
   const guaranteedPool = toBigIntSafe(round.guaranteed_pool_uanml);
   const cd = formatCountdown(round.ends_at, nowSec);
-  const roundDuration = Math.max(1, round.ends_at - round.started_at);
-  const elapsedPct = Math.max(0, Math.min(100, ((nowSec - round.started_at) / roundDuration) * 100));
 
   const isBettingOpen =
     !round.settled && nowSec + ZOO_CONFIG.bettingLockWindowSeconds < round.ends_at;
@@ -90,11 +87,22 @@ export const SalonView: React.FC<SalonViewProps> = ({
       ? caretaker.hourlyErth / (Number(oneAnmlUerth) / 1_000_000)
       : 0;
 
+  const caretakerRateLabel =
+    caretakerHourlyAnml <= 0
+      ? "+0 ANML/hr"
+      : caretakerHourlyAnml >= 10
+        ? `+${caretakerHourlyAnml.toFixed(1)} ANML/hr`
+        : `+${caretakerHourlyAnml.toFixed(2)} ANML/hr`;
+
+  const miniCount = Math.min(5, Math.max(0, round.total_tickets > 0 ? round.total_tickets - 1 : 5));
+  const mainShare = miniCount === 0 ? guaranteedPool : (guaranteedPool * 60n) / 100n;
+  const miniTotal = miniCount === 0 ? 0n : (guaranteedPool * 40n) / 100n;
+  const perMini = miniCount > 0 ? miniTotal / BigInt(miniCount) : 0n;
+
   const insufficientAnml =
     Boolean(wallet) && totalUanml > 0n && wallet!.shieldedAnmlUanml < totalUanml;
 
-  const previewTier =
-    escalatorTiers.find((t) => t.ticketIndex === previewTierIdx) ?? escalatorTiers[0];
+  const hitRateText = formatJackpotHitRate(round.total_tickets, jackpotOddsDenom);
 
   const ctaLabel = (() => {
     if (!wallet) return hasProvider ? "Connect Earth Wallet" : "Open in Earth Wallet";
@@ -102,154 +110,202 @@ export const SalonView: React.FC<SalonViewProps> = ({
     if (ownedCount >= TOTAL_BADGES) return "All 50 Badges Unlocked";
     if (totalUanml === 0n) return "Claim Free Ticket";
     if (clampedQty === 1) {
-      return `Buy #${selectedTiers[0].ticketIndex} · ${formatAnml(totalUanml)} ANML`;
+      return `Buy Ticket #${selectedTiers[0].ticketIndex} · ${formatAnml(totalUanml)} ANML`;
     }
     return `Buy ${clampedQty} Tickets · ${formatAnml(totalUanml)} ANML`;
   })();
 
   return (
     <>
-      {/* Hero Grand Jackpot Baize Card */}
+      {/* Hero Grand Jackpot Baize Card — Art Deco stepped brass frame & weave */}
       <section className="baize-card">
-        <div className="baize-top-row">
-          <span className="round-chip">Round #{round.round_id}</span>
-          {caretakerHourlyAnml > 0 ? (
-            <span className="caretaker-inline">
-              +{caretakerHourlyAnml >= 1 ? caretakerHourlyAnml.toFixed(2) : caretakerHourlyAnml.toFixed(3)} ANML/hr
-            </span>
-          ) : null}
-        </div>
+        <div className="baize-weave" aria-hidden="true" />
+        <svg
+          className="deco-frame"
+          viewBox="0 0 360 250"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M 14 1 L 346 1 L 346 7 L 353 7 L 353 14 L 359 14 L 359 236 L 353 236 L 353 243 L 346 243 L 346 249 L 14 249 L 14 243 L 7 243 L 7 236 L 1 236 L 1 14 L 7 14 L 7 7 L 14 7 Z"
+            fill="none"
+            stroke="rgba(214, 177, 104, 0.52)"
+            strokeWidth="0.9"
+            vectorEffect="non-scaling-stroke"
+          />
+          <rect
+            x="6"
+            y="6"
+            width="348"
+            height="238"
+            rx="4"
+            fill="none"
+            stroke="rgba(214, 177, 104, 0.2)"
+            strokeWidth="0.6"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
 
-        <div className="jackpot-hero">
-          <div className="jackpot-label">Grand Jackpot</div>
-          <div>
-            <span className="jackpot-amount">{formatAnml(grandJackpot)}</span>
-            <span className="jackpot-unit">ANML</span>
+        <div className="baize-inner">
+          <div className="baize-top-row">
+            <span className="round-kicker">ROUND {round.round_id}</span>
+            <span className="shielded-pill">SHIELDED</span>
           </div>
-          {oneAnmlUerth ? (
+
+          <div className="jackpot-hero">
+            <div className="jackpot-amount-row">
+              <span className="jackpot-amount">{formatAnml(grandJackpot)}</span>
+              <span className="jackpot-unit">ANML</span>
+            </div>
             <div className="jackpot-sub">
-              ≈ {formatErthEquivalent(grandJackpot, oneAnmlUerth)} ERTH
+              {oneAnmlUerth && grandJackpot > 0n
+                ? `≈ ${formatErthEquivalent(grandJackpot, oneAnmlUerth)} ERTH  ·  +${formatAnml(guaranteedPool)} ANML Minis`
+                : `+${formatAnml(guaranteedPool)} ANML Mini Pool`}
             </div>
-          ) : null}
-        </div>
+          </div>
 
-        <div className="gold-rule" />
+          {/* Hairline gold divider with centered brass diamond */}
+          <div className="salon-divider" aria-hidden="true">
+            <span className="salon-divider-line" />
+            <span className="salon-divider-diamond" />
+            <span className="salon-divider-line" />
+          </div>
 
-        <div className="timer-block" aria-label="Draw countdown">
-          <div className="timer-top">
-            <span className="timer-kicker">Draw Closes In</span>
-          </div>
-          <div className="timer-readout">
-            <span className="timer-part">
-              <span className="timer-digits">{String(cd.days).padStart(2, "0")}</span>
-              <span className="timer-unit">d</span>
-            </span>
-            <span className="timer-colon">:</span>
-            <span className="timer-part">
-              <span className="timer-digits">{String(cd.hours).padStart(2, "0")}</span>
-              <span className="timer-unit">h</span>
-            </span>
-            <span className="timer-colon">:</span>
-            <span className="timer-part">
-              <span className="timer-digits">{String(cd.minutes).padStart(2, "0")}</span>
-              <span className="timer-unit">m</span>
-            </span>
-            <span className="timer-colon">:</span>
-            <span className="timer-part">
-              <span className="timer-digits">{String(cd.seconds).padStart(2, "0")}</span>
-              <span className="timer-unit">s</span>
-            </span>
-          </div>
-          <div className="timer-progress-track">
-            <div className="timer-progress-fill" style={{ width: `${elapsedPct}%` }} />
-          </div>
-        </div>
+          {/* Clean Horological Countdown & Caretaker Footer Row */}
+          <div className="baize-footer-row">
+            <div>
+              <div className="baize-footer-kicker">CLOSES IN</div>
+              <div className="baize-countdown">
+                <span>{String(cd.days).padStart(2, "0")}</span>
+                <span className="baize-cd-u">d</span>{" "}
+                <span>{String(cd.hours).padStart(2, "0")}</span>
+                <span className="baize-cd-u">h</span>{" "}
+                <span>{String(cd.minutes).padStart(2, "0")}</span>
+                <span className="baize-cd-u">m</span>{" "}
+                <span>{String(cd.seconds).padStart(2, "0")}</span>
+                <span className="baize-cd-u">s</span>
+              </div>
+            </div>
 
-        <div className="meta-trio">
-          <div className="meta-pill">
-            <div className="meta-pill-val meta-pill-val--emerald">
-              {ownedCount === 0 ? "FREE" : `${ownedCount}`}
+            <div style={{ textAlign: "right" }}>
+              <div className="baize-footer-kicker">CARETAKER</div>
+              <div className="baize-caretaker">{caretakerRateLabel}</div>
             </div>
-            <div className="meta-pill-lbl">
-              {ownedCount === 0 ? "First Ticket" : "Your Tickets"}
-            </div>
-          </div>
-          <div className="meta-pill">
-            <div className="meta-pill-val">
-              {round.unique_humans} / {round.total_tickets}
-            </div>
-            <div className="meta-pill-lbl">Players / Tix</div>
-          </div>
-          <div className="meta-pill">
-            <div className="meta-pill-val">
-              {formatJackpotHitRate(round.total_tickets, jackpotOddsDenom)}
-            </div>
-            <div className="meta-pill-lbl">Hit Rate</div>
           </div>
         </div>
       </section>
 
-      {/* Weekly Prizes Card */}
+      {/* 3-Tile Round Metrics Strip (matches iOS SalonScreen) */}
+      <section className="metrics-strip">
+        <div className="metric-tile">
+          <div className="metric-lbl">{ownedCount === 0 ? "TICKET #1" : "YOUR TIX"}</div>
+          <div className="metric-val metric-val--emerald">
+            {ownedCount === 0 ? "FREE" : `${ownedCount}`}
+          </div>
+          <div className="metric-sub">{ownedCount === 0 ? "1 per human" : "held"}</div>
+        </div>
+
+        <div className="metric-tile">
+          <div className="metric-lbl">PLAYERS</div>
+          <div className="metric-val">{round.unique_humans}</div>
+          <div className="metric-sub">{round.total_tickets} tickets</div>
+        </div>
+
+        <div className="metric-tile">
+          <div className="metric-lbl">HIT ODDS</div>
+          <div className="metric-val metric-val--gold">{hitRateText}</div>
+          <div className="metric-sub">jackpot</div>
+        </div>
+      </section>
+
+      {/* Mini Prizes Split Card (matches iOS SalonScreen) */}
       <section className="salon-card">
-        <div className="mini-pool-row">
-          <span className="card-title">Weekly Prizes</span>
-          <div className="mini-pool-amount">
-            {formatAnml(guaranteedPool)}
-            <span>ANML</span>
+        <div className="card-header" style={{ marginBottom: 12 }}>
+          <span className="card-title">MINI PRIZES</span>
+          <span className="every-round-pill">EVERY ROUND</span>
+        </div>
+        <div className="mini-split-grid">
+          <div>
+            <div className="metric-lbl">MAIN · 60%</div>
+            <div className="mini-split-val mini-split-val--gold">
+              {formatAnml(mainShare)} ANML
+            </div>
           </div>
-        </div>
-        <div className="split-bar">
-          <div className="split-bar-main" />
-          <div className="split-bar-minis" />
-        </div>
-        <div className="split-legend">
-          <span>60% Main</span>
-          <span>40% Minis</span>
+          <div className="mini-split-rule" />
+          <div>
+            <div className="metric-lbl">{Math.max(1, miniCount)} MINIS · 40%</div>
+            <div className="mini-split-val">{formatAnml(perMini)} ANML ea</div>
+          </div>
         </div>
       </section>
 
-      {/* Next-4-Badges Escalator & Buy */}
-      <section className="salon-card salon-card--gold">
-        <div className="card-header">
-          <span className="card-title">Next Badges</span>
-          <button type="button" className="card-subtitle" onClick={onOpenAllBadges}>
+      {/* Horizontal Escalator Plaques + Buy Panel (matches iOS SalonScreen) */}
+      <section className="escalator-section">
+        <div className="card-header" style={{ paddingInline: 2 }}>
+          <span className="card-title">TICKETS · +1 ANML PER STEP</span>
+          <button type="button" className="all-badges-link" onClick={onOpenAllBadges}>
             All 50 →
           </button>
         </div>
 
-        <div className="escalator-rail">
+        <div className="plaque-rail">
           {escalatorTiers.map((tier) => {
-            const isIncluded =
+            const inBundle =
+              !tier.owned &&
               ownedCount < TOTAL_BADGES &&
               tier.ticketIndex >= nextTicketIndex &&
               tier.ticketIndex <= selectedMaxIdx;
-            const isSelected = previewTier.ticketIndex === tier.ticketIndex;
+            const isFree = tier.priceUanml === 0n;
+            const tagText = tier.owned
+              ? "HELD"
+              : inBundle
+                ? isFree
+                  ? "FREE"
+                  : tier.isNextToBuy && clampedQty === 1
+                    ? "NEXT"
+                    : "IN BAG"
+                : null;
+
             return (
               <button
                 key={tier.ticketIndex}
                 type="button"
-                className={`badge-tile ${isSelected ? "badge-tile--selected" : ""} ${
-                  isIncluded ? "badge-tile--included" : ""
-                }`}
-                onClick={() => onPreviewTierChange(tier.ticketIndex)}
+                className={`plaque-card ${inBundle ? "plaque-card--selected" : ""}`}
+                onClick={() => {
+                  onPreviewTierChange(tier.ticketIndex);
+                  if (!tier.owned) {
+                    const desired = Math.max(1, tier.ticketIndex - ownedCount);
+                    onQuantityChange(Math.min(maxQty, desired));
+                  }
+                }}
               >
-                <span className="badge-tile-tier">#{tier.ticketIndex}</span>
-                <div className="badge-img-wrap">
+                <div className="plaque-top">
                   <img
                     src={tier.badge.imageUrl}
                     alt={tier.badge.name}
-                    className="badge-img"
+                    className="plaque-crest"
                     loading="lazy"
                   />
+                  {tagText ? (
+                    <span
+                      className={`plaque-tag ${
+                        tier.owned
+                          ? "plaque-tag--held"
+                          : isFree
+                            ? "plaque-tag--free"
+                            : "plaque-tag--gold"
+                      }`}
+                    >
+                      {tagText}
+                    </span>
+                  ) : null}
                 </div>
-                <div className="badge-tile-name">{tier.badge.name}</div>
-                <div
-                  className={`badge-tile-price ${
-                    tier.priceUanml === 0n ? "badge-tile-price--free" : ""
-                  }`}
-                >
-                  {tier.priceUanml === 0n ? "FREE" : `${formatAnml(tier.priceUanml)} ANML`}
+
+                <div className="plaque-name">{tier.badge.name}</div>
+                <div className={`plaque-price ${isFree ? "plaque-price--free" : ""}`}>
+                  {isFree ? "FREE" : `${formatAnml(tier.priceUanml)} ANML`}
                 </div>
+                <div className="plaque-idx">Ticket #{tier.ticketIndex}</div>
               </button>
             );
           })}
@@ -269,9 +325,9 @@ export const SalonView: React.FC<SalonViewProps> = ({
             Awaiting Draw
           </button>
         ) : (
-          <>
+          <div className="acquire-panel">
             {ownedCount < TOTAL_BADGES ? (
-              <div className="buy-summary-row">
+              <div className="buy-summary-row" style={{ marginTop: 0 }}>
                 <div className="qty-stepper">
                   <button
                     type="button"
@@ -318,11 +374,9 @@ export const SalonView: React.FC<SalonViewProps> = ({
                 }
               }}
             >
-              {insufficientAnml
-                ? `Need ${formatAnml(totalUanml)} ANML`
-                : ctaLabel}
+              {insufficientAnml ? `Need ${formatAnml(totalUanml)} ANML` : ctaLabel}
             </button>
-          </>
+          </div>
         )}
       </section>
     </>

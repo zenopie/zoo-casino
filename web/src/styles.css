@@ -106,35 +106,43 @@ button:disabled {
 .brand-mark {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   text-align: left;
 }
 
-.brand-logo {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  object-fit: cover;
-  border: 1px solid rgba(214, 177, 104, 0.45);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+/* Brushed metallic champagne-gold mask of the 800x800 alpha ZooLogo PNG — matches iOS renderingMode(.template) */
+.brand-logo-mask {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 55%, var(--gold-muted) 100%);
+  -webkit-mask-image: url("/zoo-logo.png");
+  mask-image: url("/zoo-logo.png");
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  filter: drop-shadow(0 1px 6px rgba(214, 177, 104, 0.28));
 }
 
 .brand-title {
   font-family: var(--font-serif);
-  font-size: 16px;
+  font-size: 17.5px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--gold-light);
+  letter-spacing: 0.16em;
+  background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 58%, var(--gold-muted) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
   line-height: 1.05;
+  white-space: nowrap;
 }
 
-.brand-sub {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  color: var(--stone);
-  text-transform: uppercase;
-  margin-top: 2px;
+.wallet-dot--idle {
+  background: var(--gold-muted);
+  box-shadow: none;
 }
 
 .wallet-pill {
@@ -215,27 +223,49 @@ button:disabled {
   padding: 2px 6px;
 }
 
-/* Hero Grand Jackpot Baize Card */
+/* Hero Grand Jackpot Baize Card — matches iOS SalonScreen 1:1 */
 
 .baize-card {
   position: relative;
-  border-radius: 20px;
-  padding: 18px 18px 16px;
-  background: radial-gradient(circle at 22% 10%, #194a3c 0%, #0e2c23 48%, #071612 100%);
-  border: 1px solid rgba(214, 177, 104, 0.38);
-  box-shadow:
-    inset 0 1px 0 rgba(242, 226, 186, 0.22),
-    0 14px 36px rgba(0, 0, 0, 0.55);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #103027 0%, #0a1f19 54%, #071511 100%);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
   overflow: hidden;
 }
 
-.baize-card::after {
-  content: "";
+.baize-weave {
   position: absolute;
-  inset: 6px;
-  border-radius: 14px;
-  border: 1px solid rgba(214, 177, 104, 0.14);
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
+      transparent 1px,
+      transparent 7px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 1px,
+      transparent 1px,
+      transparent 7px
+    );
   pointer-events: none;
+}
+
+.deco-frame {
+  position: absolute;
+  inset: 8px;
+  width: calc(100% - 16px);
+  height: calc(100% - 16px);
+  pointer-events: none;
+}
+
+.baize-inner {
+  position: relative;
+  z-index: 1;
+  padding: 22px 22px 20px;
 }
 
 .baize-top-row {
@@ -245,12 +275,13 @@ button:disabled {
   gap: 8px;
 }
 
+.round-kicker,
 .eyebrow {
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
+  font-weight: 600;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--gold);
+  color: rgba(214, 177, 104, 0.88);
 }
 
 .round-chip {
@@ -258,34 +289,42 @@ button:disabled {
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(9, 10, 12, 0.45);
+  border: 0.8px solid rgba(214, 177, 104, 0.3);
+  color: var(--gold-light);
+}
+
+.shielded-pill {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  color: rgba(245, 240, 230, 0.78);
   padding: 4px 9px;
   border-radius: 999px;
   background: rgba(9, 10, 12, 0.45);
-  border: 1px solid rgba(214, 177, 104, 0.28);
-  color: var(--gold-light);
+  border: 0.6px solid rgba(214, 177, 104, 0.32);
 }
 
 .jackpot-hero {
   text-align: center;
-  padding: 14px 0 10px;
+  padding: 18px 0 12px;
 }
 
-.jackpot-label {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: rgba(242, 226, 186, 0.78);
-  margin-bottom: 6px;
+.jackpot-amount-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
 }
 
 .jackpot-amount {
   font-family: var(--font-serif);
   font-size: 46px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1;
-  background: linear-gradient(180deg, #fff6dd 0%, #e5c47c 62%, #b58d47 100%);
+  background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 55%, var(--gold-muted) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -293,154 +332,280 @@ button:disabled {
 }
 
 .jackpot-unit {
-  font-family: var(--font-sans);
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: var(--gold);
-  margin-left: 6px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: rgba(214, 177, 104, 0.86);
 }
 
 .jackpot-sub {
-  margin-top: 6px;
+  margin-top: 7px;
   font-size: 12px;
-  color: rgba(245, 240, 230, 0.72);
+  color: rgba(245, 240, 230, 0.76);
   font-variant-numeric: tabular-nums;
 }
 
-.caretaker-inline {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--emerald-bright);
-  font-variant-numeric: tabular-nums;
-}
-
-.caretaker-ticker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: rgba(9, 10, 12, 0.42);
-  border: 1px solid rgba(94, 199, 160, 0.34);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--emerald-bright);
-  font-variant-numeric: tabular-nums;
-}
-
-.gold-rule {
-  height: 1px;
-  margin: 12px 0;
-  background: linear-gradient(90deg, transparent, rgba(214, 177, 104, 0.48), transparent);
-}
-
-.timer-block {
+.salon-divider {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: 2px 0 4px;
+  gap: 10px;
+  margin: 14px 10px 14px;
 }
 
-.timer-top {
-  margin-bottom: 6px;
+.salon-divider-line {
+  flex: 1;
+  height: 0.6px;
+  background: linear-gradient(90deg, rgba(78, 62, 34, 0.35), rgba(214, 177, 104, 0.65), rgba(78, 62, 34, 0.35));
 }
 
-.timer-kicker {
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: rgba(214, 177, 104, 0.72);
+.salon-divider-diamond {
+  width: 5px;
+  height: 5px;
+  background: rgba(214, 177, 104, 0.8);
+  transform: rotate(45deg);
 }
 
-.timer-readout {
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 8px;
+.baize-footer-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.baize-footer-kicker {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--stone);
+  margin-bottom: 4px;
+}
+
+.baize-countdown {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ivory);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.baize-cd-u {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(214, 177, 104, 0.78);
+  margin-left: 1px;
+}
+
+.baize-caretaker {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--gold-light);
   font-variant-numeric: tabular-nums;
 }
 
-.timer-part {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
-}
+/* 3-Tile Round Metrics Strip */
 
-.timer-digits {
-  font-family: var(--font-serif);
-  font-size: 27px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ivory);
-  line-height: 1;
-}
-
-.timer-unit {
-  font-size: 11px;
-  font-weight: 600;
-  color: rgba(214, 177, 104, 0.75);
-  text-transform: lowercase;
-}
-
-.timer-colon {
-  font-family: var(--font-serif);
-  font-size: 20px;
-  color: rgba(214, 177, 104, 0.4);
-  line-height: 1;
-  transform: translateY(-2px);
-}
-
-.timer-progress-track {
-  width: 100%;
-  height: 3px;
-  margin-top: 11px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-
-.timer-progress-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(214, 177, 104, 0.55), var(--gold-light));
-  transition: width 0.5s ease;
-}
-
-.meta-trio {
+.metrics-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 12px;
+  gap: 10px;
 }
 
-.meta-pill {
-  text-align: center;
-  padding: 8px 6px;
-  border-radius: 11px;
-  background: rgba(9, 10, 12, 0.34);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+.metric-tile {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--obsidian-surface);
+  border: 0.8px solid var(--obsidian-hairline);
 }
 
-.meta-pill-val {
-  font-size: 13px;
+.metric-lbl {
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--ash);
+  margin-bottom: 5px;
+}
+
+.metric-val {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ivory);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.metric-val--emerald {
+  color: var(--emerald);
+}
+
+.metric-val--gold {
+  color: var(--gold-light);
+}
+
+.metric-sub {
+  font-size: 10.5px;
+  color: var(--stone);
+  margin-top: 3px;
+}
+
+/* Mini Prizes Split Card */
+
+.every-round-pill {
+  font-size: 8.5px;
   font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--emerald);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(61, 158, 124, 0.14);
+}
+
+.mini-split-grid {
+  display: grid;
+  grid-template-columns: 1fr 0.8px 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.mini-split-rule {
+  width: 0.8px;
+  height: 32px;
+  background: var(--obsidian-hairline);
+}
+
+.mini-split-val {
+  font-size: 15px;
+  font-weight: 600;
   color: var(--ivory);
   font-variant-numeric: tabular-nums;
 }
 
-.meta-pill-val--emerald {
-  color: var(--emerald-bright);
+.mini-split-val--gold {
+  color: var(--gold-light);
 }
 
-.meta-pill-lbl {
+/* Horizontal Escalator Plaque Rail */
+
+.escalator-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.all-badges-link {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gold-light);
+}
+
+.plaque-rail {
+  display: flex;
+  gap: 11px;
+  overflow-x: auto;
+  padding: 2px 1px 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.plaque-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.plaque-card {
+  flex: 0 0 136px;
+  text-align: left;
+  padding: 13px;
+  border-radius: 14px;
+  background: var(--obsidian-surface);
+  border: 0.7px solid var(--obsidian-hairline);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.plaque-card:active {
+  transform: scale(0.97);
+}
+
+.plaque-card--selected {
+  background: var(--obsidian-elevated);
+  border: 1.2px solid rgba(214, 177, 104, 0.85);
+}
+
+.plaque-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.plaque-crest {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.72));
+}
+
+.plaque-tag {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 3px 7px;
+  border-radius: 999px;
+}
+
+.plaque-tag--free {
+  background: var(--emerald);
+  color: var(--obsidian);
+}
+
+.plaque-tag--gold {
+  background: linear-gradient(135deg, var(--gold-light), var(--gold));
+  color: var(--obsidian);
+}
+
+.plaque-tag--held {
+  background: rgba(61, 158, 124, 0.15);
+  color: var(--emerald);
+}
+
+.plaque-name {
   font-size: 9.5px;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--stone);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plaque-price {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ivory);
   margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.plaque-price--free {
+  color: var(--emerald);
+}
+
+.plaque-idx {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--gold);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.acquire-panel {
+  border-radius: 16px;
+  padding: 13px;
+  background: var(--obsidian-surface);
+  border: 0.8px solid rgba(214, 177, 104, 0.24);
 }
 
 /* Obsidian Surface Card */
