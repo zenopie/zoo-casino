@@ -240,7 +240,7 @@ button:disabled {
   flex: 1;
   min-width: 0;
   width: 100%;
-  padding: 14px 16px calc(88px + var(--safe-bottom));
+  padding: 12px 16px calc(68px + max(0px, calc(var(--safe-bottom) - 16px)));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1242,11 +1242,11 @@ button:disabled {
   z-index: 30;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  padding: 9px 20px calc(10px + var(--safe-bottom));
-  background: rgba(9, 10, 12, 0.95);
+  padding: 7px 20px max(8px, calc(var(--safe-bottom) - 18px));
+  background: rgba(8, 9, 11, 0.94);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border-top: 0.7px solid rgba(214, 177, 104, 0.28);
+  border-top: 0.6px solid rgba(214, 177, 104, 0.22);
 }
 
 .nav-item {
@@ -1661,9 +1661,9 @@ button:disabled {
   justify-content: space-between;
   align-items: center;
   text-align: center;
-  gap: 16px;
-  padding: 6px 2px 4px;
-  min-height: calc(100dvh - 150px - var(--safe-bottom));
+  gap: 14px;
+  padding: 4px 2px 4px;
+  min-height: calc(100dvh - 122px - max(0px, calc(var(--safe-bottom) - 18px)));
 }
 
 /* Top Floating Jackpot — Pure Typography, Zero Card Box */
@@ -2257,6 +2257,499 @@ button:disabled {
 .tier-sample strong {
   color: var(--ivory);
   font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   Dedicated Wallet Sheet — Zero-Box Obsidian Velvet
+   ============================================================ */
+
+.salon-sheet {
+  width: 100%;
+  max-width: 480px;
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(24, 84, 62, 0.34) 0%, #07090b 68%),
+    #07090b;
+  border-top-left-radius: 26px;
+  border-top-right-radius: 26px;
+  border-top: 0.8px solid rgba(214, 177, 104, 0.3);
+  padding-bottom: max(18px, var(--safe-bottom));
+  overflow: hidden;
+}
+
+.salon-sheet-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 22px 8px;
+}
+
+.wallet-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wallet-identity-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold-light);
+}
+
+.wallet-sheet-body {
+  padding: 6px 22px 14px;
+}
+
+.wallet-hero-bal {
+  text-align: center;
+  padding: 18px 0 22px;
+}
+
+.wallet-hero-kicker {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: rgba(214, 177, 104, 0.78);
+  text-transform: uppercase;
+}
+
+.wallet-hero-num-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 8px;
+}
+
+.wallet-hero-num {
+  font-family: var(--font-serif);
+  font-size: 48px;
+  font-weight: 600;
+  line-height: 0.96;
+  background: linear-gradient(180deg, #fffaf0 0%, #f1da9d 45%, #c99d4b 82%, #8f6b2c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-empty-title {
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--ivory);
+  margin-top: 6px;
+}
+
+.wallet-empty-sub {
+  margin: 8px auto 0;
+  max-width: 300px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--stone);
+}
+
+.wallet-ledger-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 2px;
+  font-size: 13.5px;
+}
+
+.wallet-ledger-row--btn {
+  text-align: left;
+}
+
+.wallet-ledger-key {
+  color: var(--stone);
+  font-weight: 500;
+}
+
+.wallet-ledger-val {
+  color: var(--ivory);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-ledger-val--gold {
+  color: var(--gold-light);
+}
+
+.wallet-sheet-actions {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.wallet-unlink-btn {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(232, 138, 148, 0.85);
+  padding: 4px 12px;
+}
+
+/* ============================================================
+   Redesigned Full-Bleed Salon Privé Menu — Zero Gray Boxes
+   ============================================================ */
+
+.salon-menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(22, 82, 60, 0.36) 0%, #050708 62%),
+    #050708;
+}
+
+.salon-menu-shell {
+  width: 100%;
+  max-width: 480px;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.salon-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 10px 20px;
+  border-bottom: 0.5px solid rgba(214, 177, 104, 0.14);
+  flex-shrink: 0;
+}
+
+.salon-menu-header--mini-capsule {
+  padding-left: 18px;
+  padding-right: 102px;
+}
+
+.salon-menu-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.salon-back-btn {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold-light);
+  padding: 4px 2px;
+}
+
+.salon-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--gold-light);
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.salon-menu-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 24px max(24px, var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+}
+
+.salon-index {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.salon-chapter-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.salon-chapter-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 0;
+  text-align: left;
+  transition: opacity 0.14s ease;
+}
+
+.salon-chapter-row:active {
+  opacity: 0.62;
+}
+
+.salon-chapter-num {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(214, 177, 104, 0.65);
+  width: 22px;
+  flex-shrink: 0;
+}
+
+.salon-chapter-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.salon-chapter-title {
+  font-family: var(--font-serif);
+  font-size: 27px;
+  font-weight: 500;
+  color: var(--ivory);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+}
+
+.salon-chapter-sub {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--stone);
+  font-variant-numeric: tabular-nums;
+}
+
+.salon-accent-emerald {
+  color: var(--emerald-bright);
+  font-weight: 600;
+}
+
+.salon-chapter-arrow {
+  font-size: 16px;
+  color: rgba(214, 177, 104, 0.72);
+  flex-shrink: 0;
+}
+
+.salon-hairline {
+  width: 100%;
+  height: 0.6px;
+  background: linear-gradient(90deg, rgba(214, 177, 104, 0.24), rgba(214, 177, 104, 0.08));
+}
+
+/* Quiet Protocol Ledger Footer */
+
+.salon-ledger-footer {
+  padding-top: 18px;
+  border-top: 0.6px solid rgba(214, 177, 104, 0.24);
+}
+
+.salon-ledger-kicker {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: rgba(214, 177, 104, 0.76);
+  margin-bottom: 12px;
+}
+
+.salon-ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.salon-ledger-val {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--ivory);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.salon-ledger-lbl {
+  font-size: 10px;
+  color: var(--stone);
+  margin-top: 3px;
+}
+
+.salon-contract-copy {
+  width: 100%;
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.07);
+  text-align: left;
+}
+
+.salon-copy-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gold-light);
+  flex-shrink: 0;
+}
+
+/* Editorial Chapter Detail Views — Pure Typography, Zero Boxes */
+
+.salon-chapter-view {
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.salon-view-kicker {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: rgba(214, 177, 104, 0.84);
+}
+
+.salon-view-title {
+  margin: -10px 0 0;
+  font-family: var(--font-serif);
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1;
+  background: linear-gradient(180deg, #fffaf0 0%, #ebd193 60%, #b78d41 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.salon-view-lead,
+.salon-view-prose {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.58;
+  color: rgba(245, 240, 230, 0.74);
+}
+
+.salon-view-lead strong,
+.salon-view-prose strong {
+  color: var(--ivory);
+  font-weight: 600;
+}
+
+.salon-view-prose code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--gold-light);
+}
+
+.salon-hero-metric {
+  padding: 18px 0 10px;
+  border-top: 0.6px solid rgba(214, 177, 104, 0.24);
+  border-bottom: 0.6px solid rgba(214, 177, 104, 0.24);
+}
+
+.salon-hero-metric-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--stone);
+}
+
+.salon-hero-metric-val {
+  margin-top: 6px;
+  font-family: var(--font-serif);
+  font-size: 40px;
+  font-weight: 600;
+  color: var(--ivory);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.salon-hero-metric-sub {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--emerald-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.salon-view-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.salon-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.salon-section-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: rgba(214, 177, 104, 0.85);
+}
+
+.salon-kv-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13.5px;
+  color: var(--stone);
+}
+
+.salon-kv-row strong {
+  color: var(--ivory);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.salon-code-strip {
+  padding: 4px 0 4px 12px;
+  border-left: 1.5px solid rgba(214, 177, 104, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.salon-code-strip code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--gold-light);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.salon-code-live {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--stone);
+}
+
+.salon-code-live strong {
+  color: var(--emerald-bright);
+}
+
+.salon-inline-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-top: 2px;
+}
+
+.salon-text-link {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gold-light);
+  text-decoration: underline;
+  text-decoration-color: rgba(214, 177, 104, 0.4);
+  text-underline-offset: 4px;
 }
 
 .stage-cta-row {

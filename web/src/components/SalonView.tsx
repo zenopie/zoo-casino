@@ -13,7 +13,7 @@ import {
 import { TOTAL_BADGES, badgeForTier, steppedTier, type EscalatorTier } from "../data/badges";
 import type { ConnectedWallet } from "../wallet/earthProvider";
 import { AnmlGoldMark } from "./AnmlGoldMark";
-import type { MenuTab } from "./MenuModal";
+import type { MenuView } from "./MenuModal";
 
 interface SalonViewProps {
   round: RoundSnapshot;
@@ -34,7 +34,8 @@ interface SalonViewProps {
   onBuyTickets: (tiers: EscalatorTier[], totalUanml: bigint) => void;
   onSettleRound: () => void;
   onOpenAllBadges: () => void;
-  onOpenMenu: (tab?: MenuTab) => void;
+  onOpenWallet: () => void;
+  onOpenMenu: (view?: MenuView) => void;
 }
 
 export const SalonView: React.FC<SalonViewProps> = ({
@@ -55,6 +56,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
   onBuyTickets,
   onSettleRound,
   onOpenAllBadges,
+  onOpenWallet,
   onOpenMenu,
 }) => {
   const ownedCount = myTickets.length;
@@ -154,7 +156,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
           <button
             type="button"
             className="stage-caretaker-link"
-            onClick={() => onOpenMenu("wallet")}
+            onClick={() => onOpenMenu("caretaker")}
           >
             {caretakerShort} ›
           </button>
@@ -262,7 +264,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
         <button
           type="button"
           className="stage-balance-line"
-          onClick={() => (wallet ? onOpenMenu("wallet") : onConnect())}
+          onClick={() => (wallet ? onOpenWallet() : onConnect())}
         >
           {wallet ? (
             <>

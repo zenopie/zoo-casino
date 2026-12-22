@@ -5,7 +5,6 @@ import {
   emptyRound,
   fetchDrandQuicknetSignature,
   fetchLiveChainState,
-  formatAnml,
   scanOwnedRoundTickets,
   type CaretakerStatus,
   type LedgerStats,
@@ -26,10 +25,11 @@ import {
   type ConnectedWallet,
 } from "./wallet/earthProvider";
 import { AllBadgesModal } from "./components/AllBadgesModal";
-import { MenuModal, type MenuTab } from "./components/MenuModal";
+import { MenuModal, type MenuView } from "./components/MenuModal";
 import { SalonView } from "./components/SalonView";
 import { TicketAcquiredModal, type AcquiredEvent } from "./components/TicketAcquiredModal";
 import { VaultView } from "./components/VaultView";
+import { WalletModal } from "./components/WalletModal";
 
 type Tab = "lottery" | "vault";
 
@@ -80,7 +80,8 @@ export const App: React.FC = () => {
   const [isSettling, setIsSettling] = useState(false);
 
   const [showAllBadges, setShowAllBadges] = useState(false);
-  const [menuTab, setMenuTab] = useState<MenuTab | null>(null);
+  const [showWallet, setShowWallet] = useState(false);
+  const [menuView, setMenuView] = useState<MenuView | null>(null);
   const [acquiredEvent, setAcquiredEvent] = useState<AcquiredEvent | null>(null);
   const [toast, setToast] = useState<{ kind: "info" | "error"; text: string } | null>(null);
 
@@ -173,7 +174,7 @@ export const App: React.FC = () => {
   const handleConnect = async () => {
     if (!getEarthProvider()) {
       setHasProvider(false);
-      setMenuTab("wallet");
+      setShowWallet(true);
       return;
     }
     try {
@@ -206,7 +207,7 @@ export const App: React.FC = () => {
     await disconnectEarthWallet();
     setWallet(null);
     setMyTickets([]);
-    setMenuTab(null);
+    setShowWallet(false);
     setToast({ kind: "info", text: "Disconnected." });
   };
 
@@ -265,7 +266,7 @@ export const App: React.FC = () => {
     try {
       const res = await executeSweepCaretaker();
       setToast({ kind: "info", text: `Claimed (${res.txHash.slice(0, 10)}…).` });
-      setMenuTab(null);
+      setMenuView(null);
       await refreshChain();
     } catch (err) {
       setToast({ kind: "error", text: err instanceof Error ? err.message : "Cancelled." });
@@ -279,7 +280,7 @@ export const App: React.FC = () => {
     if (provider?.voteCaretaker) {
       try {
         await provider.voteCaretaker({ optionId: ZOO_CONFIG.caretakerOptionId });
-        setMenuTab(null);
+        setMenuView(null);
         return;
       } catch {
         // fall through
@@ -321,7 +322,7 @@ export const App: React.FC = () => {
         <button
           type="button"
           className="hamburger-btn"
-          onClick={() => setMenuTab("wallet")}
+          onClick={() => setMenuView("index")}
           aria-label="Open menu"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
@@ -367,7 +368,8 @@ export const App: React.FC = () => {
             onBuyTickets={(tiers, total) => void handleBuyTickets(tiers, total)}
             onSettleRound={() => void handleSettleRound()}
             onOpenAllBadges={() => setShowAllBadges(true)}
-            onOpenMenu={(initialTab) => setMenuTab(initialTab ?? "wallet")}
+            onOpenWallet={() => setShowWallet(true)}
+            onOpenMenu={(initialView) => setMenuView(initialView ?? "index")}
           />
         ) : (
           <VaultView
@@ -390,7 +392,8 @@ export const App: React.FC = () => {
           type="button"
           className={`nav-item ${tab === "lottery" ? "nav-item--active" : ""}`}
           onClick={() => {
-            setMenuTab(null);
+            setMenuView(null);
+            setShowWallet(false);
             setTab("lottery");
           }}
         >
@@ -407,7 +410,8 @@ export const App: React.FC = () => {
           type="button"
           className={`nav-item ${tab === "vault" ? "nav-item--active" : ""}`}
           onClick={() => {
-            setMenuTab(null);
+            setMenuView(null);
+            setShowWallet(false);
             setTab("vault");
           }}
         >
@@ -424,33 +428,46 @@ export const App: React.FC = () => {
         <AllBadgesModal highestTier={highestTier} onClose={() => setShowAllBadges(false)} />
       ) : null}
 
-      {menuTab ? (
+      {showWallet ? (
+        <WalletModal
+          round={round}
+          myTicketCount={myTickets.length}
+          wallet={wallet}
+          hasProvider={hasProvider}
+          onConnect={() => void handleConnect()}
+          onSyncWallet={() => void handleSyncWallet()}
+          onDisconnect={() => void handleDisconnect()}
+          onOpenVault={() => {
+            setShowWallet(false);
+            setTab("vault");
+          }}
+          onClose={() => setShowWallet(false)}
+        />
+      ) : null}
+
+      {menuView ? (
         <MenuModal
-          initialTab={menuTab}
+          initialView={menuView}
+          isInWalletBrowser={isInWalletBrowser}
           round={round}
           jackpotOddsDenom={jackpotOddsDenom}
-          myTicketCount={myTickets.length}
           highestTier={highestTier}
           ledger={ledger}
           caretaker={caretaker}
           oneAnmlUerth={oneAnmlUerth}
-          wallet={wallet}
-          hasProvider={hasProvider}
+          isWalletConnected={Boolean(wallet)}
           isSweeping={isSweeping}
           onClaimCaretaker={() => void handleClaimCaretaker()}
           onVoteCaretaker={() => void handleVoteCaretaker()}
-          onConnect={() => void handleConnect()}
-          onSyncWallet={() => void handleSyncWallet()}
-          onDisconnect={() => void handleDisconnect()}
+          onConnect={() => {
+            setMenuView(null);
+            void handleConnect();
+          }}
           onOpenAllBadges={() => {
-            setMenuTab(null);
+            setMenuView(null);
             setShowAllBadges(true);
           }}
-          onOpenVault={() => {
-            setMenuTab(null);
-            setTab("vault");
-          }}
-          onClose={() => setMenuTab(null)}
+          onClose={() => setMenuView(null)}
         />
       ) : null}
 
