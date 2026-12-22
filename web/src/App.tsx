@@ -26,7 +26,7 @@ import {
   type ConnectedWallet,
 } from "./wallet/earthProvider";
 import { AllBadgesModal } from "./components/AllBadgesModal";
-import { MenuModal } from "./components/MenuModal";
+import { MenuModal, type MenuTab } from "./components/MenuModal";
 import { SalonView } from "./components/SalonView";
 import { TicketAcquiredModal, type AcquiredEvent } from "./components/TicketAcquiredModal";
 import { VaultView } from "./components/VaultView";
@@ -80,7 +80,7 @@ export const App: React.FC = () => {
   const [isSettling, setIsSettling] = useState(false);
 
   const [showAllBadges, setShowAllBadges] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
+  const [menuTab, setMenuTab] = useState<MenuTab | null>(null);
   const [acquiredEvent, setAcquiredEvent] = useState<AcquiredEvent | null>(null);
   const [toast, setToast] = useState<{ kind: "info" | "error"; text: string } | null>(null);
 
@@ -173,7 +173,7 @@ export const App: React.FC = () => {
   const handleConnect = async () => {
     if (!getEarthProvider()) {
       setHasProvider(false);
-      setShowMenu(true);
+      setMenuTab("wallet");
       return;
     }
     try {
@@ -206,7 +206,7 @@ export const App: React.FC = () => {
     await disconnectEarthWallet();
     setWallet(null);
     setMyTickets([]);
-    setShowMenu(false);
+    setMenuTab(null);
     setToast({ kind: "info", text: "Disconnected." });
   };
 
@@ -265,7 +265,7 @@ export const App: React.FC = () => {
     try {
       const res = await executeSweepCaretaker();
       setToast({ kind: "info", text: `Claimed (${res.txHash.slice(0, 10)}…).` });
-      setShowMenu(false);
+      setMenuTab(null);
       await refreshChain();
     } catch (err) {
       setToast({ kind: "error", text: err instanceof Error ? err.message : "Cancelled." });
@@ -279,7 +279,7 @@ export const App: React.FC = () => {
     if (provider?.voteCaretaker) {
       try {
         await provider.voteCaretaker({ optionId: ZOO_CONFIG.caretakerOptionId });
-        setShowMenu(false);
+        setMenuTab(null);
         return;
       } catch {
         // fall through
@@ -311,7 +311,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      {/* Slim Salon Header — metallic gold logo + wordmark, aligned cleanly with Mini-App Capsule */}
+      {/* Clean Salon Header — metallic gold wordmark + sleek hamburger trigger, zero balance clutter */}
       <header className={`top-bar ${isInWalletBrowser ? "top-bar--mini-capsule" : ""}`}>
         <button type="button" className="brand-mark" onClick={() => setTab("lottery")}>
           <span className="brand-logo-mask" aria-hidden="true" />
@@ -320,21 +320,15 @@ export const App: React.FC = () => {
 
         <button
           type="button"
-          className={`balance-chip ${wallet ? "balance-chip--connected" : ""}`}
-          onClick={() => (wallet ? setShowMenu(true) : void handleConnect())}
-          aria-label={wallet ? "Open wallet and menu" : "Connect Earth Wallet"}
+          className="hamburger-btn"
+          onClick={() => setMenuTab("wallet")}
+          aria-label="Open menu"
         >
-          {wallet ? (
-            <>
-              <img src="/anml-logo.png" alt="ANML" className="balance-chip-icon" />
-              <span className="balance-chip-val">{formatAnml(wallet.shieldedAnmlUanml)}</span>
-            </>
-          ) : (
-            <>
-              <img src="/anml-logo.png" alt="" className="balance-chip-icon balance-chip-icon--idle" />
-              <span className="balance-chip-connect">Connect</span>
-            </>
-          )}
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="7" y1="17" x2="20" y2="17" />
+          </svg>
         </button>
       </header>
 
@@ -373,7 +367,7 @@ export const App: React.FC = () => {
             onBuyTickets={(tiers, total) => void handleBuyTickets(tiers, total)}
             onSettleRound={() => void handleSettleRound()}
             onOpenAllBadges={() => setShowAllBadges(true)}
-            onOpenMenu={() => setShowMenu(true)}
+            onOpenMenu={(initialTab) => setMenuTab(initialTab ?? "wallet")}
           />
         ) : (
           <VaultView
@@ -396,7 +390,7 @@ export const App: React.FC = () => {
           type="button"
           className={`nav-item ${tab === "lottery" ? "nav-item--active" : ""}`}
           onClick={() => {
-            setShowMenu(false);
+            setMenuTab(null);
             setTab("lottery");
           }}
         >
@@ -413,7 +407,7 @@ export const App: React.FC = () => {
           type="button"
           className={`nav-item ${tab === "vault" ? "nav-item--active" : ""}`}
           onClick={() => {
-            setShowMenu(false);
+            setMenuTab(null);
             setTab("vault");
           }}
         >
@@ -430,8 +424,13 @@ export const App: React.FC = () => {
         <AllBadgesModal highestTier={highestTier} onClose={() => setShowAllBadges(false)} />
       ) : null}
 
-      {showMenu ? (
+      {menuTab ? (
         <MenuModal
+          initialTab={menuTab}
+          round={round}
+          jackpotOddsDenom={jackpotOddsDenom}
+          myTicketCount={myTickets.length}
+          highestTier={highestTier}
           ledger={ledger}
           caretaker={caretaker}
           oneAnmlUerth={oneAnmlUerth}
@@ -443,7 +442,15 @@ export const App: React.FC = () => {
           onConnect={() => void handleConnect()}
           onSyncWallet={() => void handleSyncWallet()}
           onDisconnect={() => void handleDisconnect()}
-          onClose={() => setShowMenu(false)}
+          onOpenAllBadges={() => {
+            setMenuTab(null);
+            setShowAllBadges(true);
+          }}
+          onOpenVault={() => {
+            setMenuTab(null);
+            setTab("vault");
+          }}
+          onClose={() => setMenuTab(null)}
         />
       ) : null}
 

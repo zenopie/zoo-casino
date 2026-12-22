@@ -8,6 +8,8 @@ export const ZOO_CONFIG = {
   contractAddress: "earth14hj2tavq8fpesdwxxcu44rty3hh90vhujrvcmstl4zr3txmfvw9sc2aa9c",
   caretakerOptionId: 2,
   bettingLockWindowSeconds: 60,
+  drandQuicknetBase:
+    "https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
 } as const;
 
 export interface WinnerRecord {

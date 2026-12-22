@@ -12,6 +12,8 @@ import {
 } from "../chain/lcd";
 import { TOTAL_BADGES, badgeForTier, steppedTier, type EscalatorTier } from "../data/badges";
 import type { ConnectedWallet } from "../wallet/earthProvider";
+import { AnmlGoldMark } from "./AnmlGoldMark";
+import type { MenuTab } from "./MenuModal";
 
 interface SalonViewProps {
   round: RoundSnapshot;
@@ -32,7 +34,7 @@ interface SalonViewProps {
   onBuyTickets: (tiers: EscalatorTier[], totalUanml: bigint) => void;
   onSettleRound: () => void;
   onOpenAllBadges: () => void;
-  onOpenMenu: () => void;
+  onOpenMenu: (tab?: MenuTab) => void;
 }
 
 export const SalonView: React.FC<SalonViewProps> = ({
@@ -141,9 +143,19 @@ export const SalonView: React.FC<SalonViewProps> = ({
             {String(cd.minutes).padStart(2, "0")}m {String(cd.seconds).padStart(2, "0")}s
           </span>
           <span className="stage-sep">·</span>
-          <span>{hitRateText} hit</span>
+          <button
+            type="button"
+            className="stage-meta-link"
+            onClick={() => onOpenMenu("math")}
+          >
+            {hitRateText} hit
+          </button>
           <span className="stage-sep">·</span>
-          <button type="button" className="stage-caretaker-link" onClick={onOpenMenu}>
+          <button
+            type="button"
+            className="stage-caretaker-link"
+            onClick={() => onOpenMenu("wallet")}
+          >
             {caretakerShort} ›
           </button>
         </div>
@@ -245,8 +257,29 @@ export const SalonView: React.FC<SalonViewProps> = ({
         </div>
       </section>
 
-      {/* Clean Bottom Action Row — Zero Card Box */}
+      {/* Clean Bottom Action Row — Option D Quiet Brushed-Gold Balance Line + Pill CTA */}
       <section className="stage-actions">
+        <button
+          type="button"
+          className="stage-balance-line"
+          onClick={() => (wallet ? onOpenMenu("wallet") : onConnect())}
+        >
+          {wallet ? (
+            <>
+              <span className="stage-balance-lbl">Balance</span>
+              <AnmlGoldMark size={13} />
+              <span className="stage-balance-val">{formatAnml(wallet.shieldedAnmlUanml)}</span>
+              <span className="stage-balance-unit">ANML ›</span>
+            </>
+          ) : (
+            <>
+              <AnmlGoldMark size={13} />
+              <span className="stage-balance-lbl">Shielded ANML</span>
+              <span className="stage-balance-unit">Connect ›</span>
+            </>
+          )}
+        </button>
+
         {isReadyToSettle ? (
           <button
             type="button"

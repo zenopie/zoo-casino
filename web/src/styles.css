@@ -2007,7 +2007,256 @@ button:disabled {
 
 .stage-actions {
   width: 100%;
-  padding-top: 2px;
+  padding-top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Option D — Quiet Brushed-Gold Balance Readout Above Buy CTA */
+
+.stage-balance-line {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: rgba(190, 182, 168, 0.82);
+  transition: opacity 0.14s ease;
+}
+
+.stage-balance-line:active {
+  opacity: 0.65;
+}
+
+.stage-balance-lbl {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(166, 159, 147, 0.88);
+}
+
+.stage-balance-val {
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ivory);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.stage-balance-unit {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: rgba(214, 177, 104, 0.92);
+}
+
+.stage-meta-link {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(245, 240, 230, 0.8);
+  text-decoration: underline;
+  text-decoration-color: rgba(214, 177, 104, 0.36);
+  text-underline-offset: 3px;
+}
+
+/* Top Bar Hamburger Trigger — Borderless Champagne Gold */
+
+.hamburger-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold-light);
+  transition: background 0.14s ease, transform 0.12s ease;
+  flex-shrink: 0;
+}
+
+.hamburger-btn:active {
+  background: rgba(214, 177, 104, 0.12);
+  transform: scale(0.94);
+}
+
+/* Full Hamburger Menu Drawer Additions */
+
+.modal-sheet--tall {
+  max-height: 92dvh;
+}
+
+.modal-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-logo-mask--sm {
+  width: 21px;
+  height: 21px;
+}
+
+.menu-tabs-wrap {
+  padding: 10px 18px 2px;
+}
+
+.menu-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.menu-row-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--stone);
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-prose {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--stone);
+}
+
+.menu-prose strong {
+  color: var(--ivory);
+  font-weight: 600;
+}
+
+.menu-prose code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--gold-light);
+}
+
+.math-split-bar {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.math-split-seg {
+  border-radius: 999px;
+}
+
+.math-split-seg--jp {
+  background: linear-gradient(90deg, var(--gold-muted), var(--gold-light));
+}
+
+.math-split-seg--mini {
+  background: linear-gradient(90deg, #246a53, var(--emerald-bright));
+}
+
+.math-split-seg--burn {
+  background: linear-gradient(90deg, #8b303c, var(--oxblood-bright));
+}
+
+.math-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.math-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.math-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.math-dot--jp {
+  background: var(--gold-light);
+}
+
+.math-dot--mini {
+  background: var(--emerald-bright);
+}
+
+.math-dot--burn {
+  background: var(--oxblood-bright);
+}
+
+.math-key {
+  font-weight: 600;
+  color: var(--ivory);
+  min-width: 92px;
+}
+
+.math-val {
+  color: var(--stone);
+  margin-left: auto;
+  text-align: right;
+  font-size: 11.5px;
+}
+
+.formula-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #0a0c10;
+  border: 0.7px solid rgba(214, 177, 104, 0.2);
+  margin-bottom: 10px;
+}
+
+.formula-box code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--gold-light);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.formula-live {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 0.6px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: var(--stone);
+  font-variant-numeric: tabular-nums;
+}
+
+.formula-live strong {
+  color: var(--emerald-bright);
+}
+
+.tier-sample-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.tier-sample {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #0c0e12;
+  border: 0.7px solid rgba(255, 255, 255, 0.06);
+  font-size: 11.5px;
+  color: var(--stone);
+}
+
+.tier-sample strong {
+  color: var(--ivory);
+  font-variant-numeric: tabular-nums;
 }
 
 .stage-cta-row {
