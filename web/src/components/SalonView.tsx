@@ -78,6 +78,8 @@ export const SalonView: React.FC<SalonViewProps> = ({
   const grandJackpot = toBigIntSafe(round.grand_jackpot_uanml);
   const guaranteedPool = toBigIntSafe(round.guaranteed_pool_uanml);
   const cd = formatCountdown(round.ends_at, nowSec);
+  const roundDuration = Math.max(1, round.ends_at - round.started_at);
+  const elapsedPct = Math.max(2, Math.min(100, ((nowSec - round.started_at) / roundDuration) * 100));
 
   const isBettingOpen =
     !round.settled && nowSec + ZOO_CONFIG.bettingLockWindowSeconds < round.ends_at;
@@ -151,10 +153,14 @@ export const SalonView: React.FC<SalonViewProps> = ({
         <div className="baize-inner">
           <div className="baize-top-row">
             <span className="round-kicker">ROUND {round.round_id}</span>
-            <span className="shielded-pill">SHIELDED</span>
+            <span className="shielded-pill">
+              <span className="shielded-dot" />
+              SHIELDED
+            </span>
           </div>
 
           <div className="jackpot-hero">
+            <div className="jackpot-halo" aria-hidden="true" />
             <div className="jackpot-amount-row">
               <span className="jackpot-amount">{formatAnml(grandJackpot)}</span>
               <span className="jackpot-unit">ANML</span>
@@ -179,11 +185,14 @@ export const SalonView: React.FC<SalonViewProps> = ({
               <div className="baize-footer-kicker">CLOSES IN</div>
               <div className="baize-countdown">
                 <span>{String(cd.days).padStart(2, "0")}</span>
-                <span className="baize-cd-u">d</span>{" "}
+                <span className="baize-cd-u">d</span>
+                <span className="baize-cd-sep">:</span>
                 <span>{String(cd.hours).padStart(2, "0")}</span>
-                <span className="baize-cd-u">h</span>{" "}
+                <span className="baize-cd-u">h</span>
+                <span className="baize-cd-sep">:</span>
                 <span>{String(cd.minutes).padStart(2, "0")}</span>
-                <span className="baize-cd-u">m</span>{" "}
+                <span className="baize-cd-u">m</span>
+                <span className="baize-cd-sep">:</span>
                 <span>{String(cd.seconds).padStart(2, "0")}</span>
                 <span className="baize-cd-u">s</span>
               </div>
@@ -197,6 +206,10 @@ export const SalonView: React.FC<SalonViewProps> = ({
               <div className="baize-footer-kicker">CARETAKER ›</div>
               <div className="baize-caretaker">{caretakerRateLabel}</div>
             </button>
+          </div>
+
+          <div className="baize-progress" aria-hidden="true">
+            <div className="baize-progress-fill" style={{ width: `${elapsedPct}%` }} />
           </div>
         </div>
       </section>
@@ -243,6 +256,10 @@ export const SalonView: React.FC<SalonViewProps> = ({
             <div className="mini-split-val">{formatAnml(perMini)} ANML ea</div>
           </div>
         </div>
+        <div className="mini-split-bar" aria-hidden="true">
+          <span className="mini-split-bar-main" />
+          <span className="mini-split-bar-minis" />
+        </div>
       </section>
 
       {/* Horizontal Escalator Plaques + Buy Panel (matches iOS SalonScreen) */}
@@ -286,12 +303,19 @@ export const SalonView: React.FC<SalonViewProps> = ({
                 }}
               >
                 <div className="plaque-top">
-                  <img
-                    src={tier.badge.imageUrl}
-                    alt={tier.badge.name}
-                    className="plaque-crest"
-                    loading="lazy"
-                  />
+                  <div className="plaque-crest-wrap">
+                    <span
+                      className="plaque-aura"
+                      style={{ background: tier.badge.glow }}
+                      aria-hidden="true"
+                    />
+                    <img
+                      src={tier.badge.imageUrl}
+                      alt={tier.badge.name}
+                      className="plaque-crest"
+                      loading="lazy"
+                    />
+                  </div>
                   {tagText ? (
                     <span
                       className={`plaque-tag ${

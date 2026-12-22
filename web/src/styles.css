@@ -26,8 +26,9 @@
   --oxblood: #6e1e29;
   --oxblood-bright: #d45a68;
 
-  --font-serif: "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --font-display: "Cinzel", "New York", Georgia, serif;
+  --font-serif: "Cormorant Garamond", "New York", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
 
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -53,7 +54,9 @@ body {
 }
 
 body {
-  background: radial-gradient(circle at 50% -10%, #10241e 0%, #090a0c 46%, #060708 100%);
+  background:
+    radial-gradient(ellipse 85% 38% at 50% 4%, rgba(26, 86, 66, 0.34) 0%, rgba(12, 34, 27, 0.14) 44%, transparent 72%),
+    radial-gradient(circle at 50% 0%, #101715 0%, #08090b 52%, #050608 100%);
   overscroll-behavior-y: none;
 }
 
@@ -95,10 +98,10 @@ button:disabled {
   gap: 10px;
   min-height: 48px;
   padding: 8px 16px;
-  background: rgba(9, 10, 12, 0.88);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(214, 177, 104, 0.14);
+  background: linear-gradient(180deg, rgba(8, 10, 11, 0.94) 0%, rgba(8, 10, 11, 0.82) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 0.7px solid rgba(214, 177, 104, 0.18);
 }
 
 .top-bar--mini-capsule {
@@ -107,17 +110,17 @@ button:disabled {
 }
 
 .top-bar--mini-capsule .brand-mark {
-  gap: 7px;
+  gap: 8px;
 }
 
 .top-bar--mini-capsule .brand-logo-mask {
-  width: 23px;
-  height: 23px;
+  width: 24px;
+  height: 24px;
 }
 
 .top-bar--mini-capsule .brand-title {
-  font-size: 15px;
-  letter-spacing: 0.12em;
+  font-size: 14.5px;
+  letter-spacing: 0.15em;
 }
 
 .brand-mark {
@@ -127,12 +130,12 @@ button:disabled {
   text-align: left;
 }
 
-/* Brushed metallic champagne-gold mask of the 800x800 alpha ZooLogo PNG — matches iOS renderingMode(.template) */
+/* Brushed metallic champagne-gold mask of the 800x800 alpha ZooLogo PNG */
 .brand-logo-mask {
-  width: 26px;
-  height: 26px;
+  width: 27px;
+  height: 27px;
   flex-shrink: 0;
-  background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 55%, var(--gold-muted) 100%);
+  background: linear-gradient(140deg, #fff3d1 0%, var(--gold) 52%, #8e6c30 100%);
   -webkit-mask-image: url("/zoo-logo.png");
   mask-image: url("/zoo-logo.png");
   -webkit-mask-size: contain;
@@ -141,15 +144,15 @@ button:disabled {
   mask-repeat: no-repeat;
   -webkit-mask-position: center;
   mask-position: center;
-  filter: drop-shadow(0 1px 6px rgba(214, 177, 104, 0.28));
+  filter: drop-shadow(0 2px 10px rgba(214, 177, 104, 0.36));
 }
 
 .brand-title {
-  font-family: var(--font-serif);
-  font-size: 17.5px;
+  font-family: var(--font-display);
+  font-size: 16.5px;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 58%, var(--gold-muted) 100%);
+  letter-spacing: 0.18em;
+  background: linear-gradient(180deg, #fff5d9 0%, #e1bd74 58%, #a6823e 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -274,13 +277,20 @@ button:disabled {
   padding: 2px 6px;
 }
 
-/* Hero Grand Jackpot Baize Card — matches iOS SalonScreen 1:1 */
+/* Hero Grand Jackpot Baize Card — Monte Carlo Velvet Baize + Overhead Spotlight */
 
 .baize-card {
   position: relative;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #103027 0%, #0a1f19 54%, #071511 100%);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse 90% 75% at 50% 24%, rgba(36, 114, 88, 0.52) 0%, rgba(15, 50, 39, 0.4) 48%, transparent 82%),
+    linear-gradient(155deg, #12382c 0%, #0a2019 52%, #05110d 100%);
+  border: 0.9px solid rgba(214, 177, 104, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 241, 206, 0.26),
+    inset 0 -18px 34px rgba(0, 0, 0, 0.42),
+    0 20px 44px rgba(0, 0, 0, 0.65),
+    0 0 42px rgba(20, 74, 56, 0.24);
   overflow: hidden;
 }
 
@@ -290,15 +300,15 @@ button:disabled {
   background-image:
     repeating-linear-gradient(
       45deg,
-      rgba(255, 255, 255, 0.018) 0px,
-      rgba(255, 255, 255, 0.018) 1px,
+      rgba(255, 255, 255, 0.022) 0px,
+      rgba(255, 255, 255, 0.022) 1px,
       transparent 1px,
       transparent 7px
     ),
     repeating-linear-gradient(
       -45deg,
-      rgba(255, 255, 255, 0.015) 0px,
-      rgba(255, 255, 255, 0.015) 1px,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
       transparent 1px,
       transparent 7px
     );
@@ -316,7 +326,7 @@ button:disabled {
 .baize-inner {
   position: relative;
   z-index: 1;
-  padding: 22px 22px 20px;
+  padding: 22px 22px 18px;
 }
 
 .baize-top-row {
@@ -328,11 +338,11 @@ button:disabled {
 
 .round-kicker,
 .eyebrow {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: rgba(214, 177, 104, 0.88);
+  color: rgba(226, 192, 122, 0.92);
 }
 
 .round-chip {
@@ -342,58 +352,87 @@ button:disabled {
   text-transform: uppercase;
   padding: 5px 10px;
   border-radius: 999px;
-  background: rgba(9, 10, 12, 0.45);
-  border: 0.8px solid rgba(214, 177, 104, 0.3);
+  background: rgba(9, 10, 12, 0.48);
+  border: 0.8px solid rgba(214, 177, 104, 0.32);
   color: var(--gold-light);
 }
 
 .shielded-pill {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.15em;
-  color: rgba(245, 240, 230, 0.78);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: rgba(245, 240, 230, 0.86);
   padding: 4px 9px;
   border-radius: 999px;
-  background: rgba(9, 10, 12, 0.45);
-  border: 0.6px solid rgba(214, 177, 104, 0.32);
+  background: rgba(6, 10, 9, 0.56);
+  border: 0.6px solid rgba(214, 177, 104, 0.36);
+}
+
+.shielded-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--emerald-bright);
+  box-shadow: 0 0 7px rgba(94, 199, 160, 0.9);
 }
 
 .jackpot-hero {
+  position: relative;
   text-align: center;
   padding: 18px 0 12px;
 }
 
+.jackpot-halo {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  width: 210px;
+  height: 76px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(214, 177, 104, 0.18) 0%, transparent 72%);
+  filter: blur(12px);
+  pointer-events: none;
+}
+
 .jackpot-amount-row {
+  position: relative;
   display: inline-flex;
   align-items: baseline;
-  gap: 7px;
+  gap: 8px;
 }
 
 .jackpot-amount {
   font-family: var(--font-serif);
-  font-size: 46px;
-  font-weight: 500;
+  font-size: 56px;
+  font-weight: 600;
   letter-spacing: -0.02em;
-  line-height: 1;
-  background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 55%, var(--gold-muted) 100%);
+  line-height: 0.94;
+  background: linear-gradient(180deg, #fff9e6 0%, #f0d797 44%, #c99d4b 78%, #8f6b2c 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   font-variant-numeric: tabular-nums;
+  filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.45));
 }
 
 .jackpot-unit {
-  font-family: var(--font-serif);
-  font-size: 18px;
-  font-weight: 400;
-  letter-spacing: 0.06em;
-  color: rgba(214, 177, 104, 0.86);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: rgba(226, 192, 122, 0.9);
 }
 
 .jackpot-sub {
-  margin-top: 7px;
+  position: relative;
+  margin-top: 8px;
   font-size: 12px;
-  color: rgba(245, 240, 230, 0.76);
+  font-weight: 500;
+  color: rgba(245, 240, 230, 0.78);
   font-variant-numeric: tabular-nums;
 }
 
@@ -401,19 +440,20 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 14px 10px 14px;
+  margin: 14px 8px 14px;
 }
 
 .salon-divider-line {
   flex: 1;
   height: 0.6px;
-  background: linear-gradient(90deg, rgba(78, 62, 34, 0.35), rgba(214, 177, 104, 0.65), rgba(78, 62, 34, 0.35));
+  background: linear-gradient(90deg, transparent, rgba(214, 177, 104, 0.65), transparent);
 }
 
 .salon-divider-diamond {
   width: 5px;
   height: 5px;
-  background: rgba(214, 177, 104, 0.8);
+  background: linear-gradient(135deg, #fff4d4, var(--gold));
+  box-shadow: 0 0 8px rgba(214, 177, 104, 0.55);
   transform: rotate(45deg);
 }
 
@@ -425,36 +465,58 @@ button:disabled {
 }
 
 .baize-footer-kicker {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  color: var(--stone);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: rgba(190, 182, 168, 0.78);
   margin-bottom: 4px;
 }
 
 .baize-countdown {
-  font-size: 14.5px;
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 15px;
   font-weight: 600;
   color: var(--ivory);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
 }
 
 .baize-cd-u {
-  font-size: 12px;
-  font-weight: 500;
-  color: rgba(214, 177, 104, 0.78);
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(214, 177, 104, 0.8);
   margin-left: 1px;
+}
+
+.baize-cd-sep {
+  color: rgba(214, 177, 104, 0.36);
+  margin: 0 4px;
+  font-weight: 400;
 }
 
 .baize-caretaker {
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--gold-light);
   font-variant-numeric: tabular-nums;
 }
 
-/* 3-Tile Round Metrics Strip */
+.baize-progress {
+  width: 100%;
+  height: 2px;
+  margin-top: 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.baize-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(214, 177, 104, 0.45), var(--gold-light));
+}
+
+/* 3-Tile Round Metrics Strip — Smoked Glass & Specular Top Edge */
 
 .metrics-strip {
   display: grid;
@@ -463,30 +525,31 @@ button:disabled {
 }
 
 .metric-tile {
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--obsidian-surface);
-  border: 0.8px solid var(--obsidian-hairline);
+  padding: 12px 12px 11px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(22, 26, 32, 0.92) 0%, rgba(13, 16, 20, 0.96) 100%);
+  border: 0.8px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 6px 16px rgba(0, 0, 0, 0.32);
 }
 
 .metric-lbl {
   font-size: 8.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  font-weight: 700;
+  letter-spacing: 0.15em;
   color: var(--ash);
   margin-bottom: 5px;
 }
 
 .metric-val {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 15.5px;
+  font-weight: 700;
   color: var(--ivory);
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
 
 .metric-val--emerald {
-  color: var(--emerald);
+  color: var(--emerald-bright);
 }
 
 .metric-val--gold {
@@ -504,11 +567,12 @@ button:disabled {
 .every-round-pill {
   font-size: 8.5px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  color: var(--emerald);
-  padding: 3px 8px;
+  letter-spacing: 0.14em;
+  color: var(--emerald-bright);
+  padding: 3.5px 9px;
   border-radius: 999px;
-  background: rgba(61, 158, 124, 0.14);
+  background: rgba(61, 158, 124, 0.15);
+  border: 0.6px solid rgba(94, 199, 160, 0.3);
 }
 
 .mini-split-grid {
@@ -521,11 +585,11 @@ button:disabled {
 .mini-split-rule {
   width: 0.8px;
   height: 32px;
-  background: var(--obsidian-hairline);
+  background: linear-gradient(180deg, transparent, rgba(214, 177, 104, 0.28), transparent);
 }
 
 .mini-split-val {
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 600;
   color: var(--ivory);
   font-variant-numeric: tabular-nums;
@@ -535,7 +599,29 @@ button:disabled {
   color: var(--gold-light);
 }
 
-/* Horizontal Escalator Plaque Rail */
+.mini-split-bar {
+  display: flex;
+  gap: 3px;
+  height: 3.5px;
+  margin-top: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.mini-split-bar-main {
+  flex: 6;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold-muted), var(--gold-light));
+}
+
+.mini-split-bar-minis {
+  flex: 4;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #246a53, var(--emerald-bright));
+}
+
+/* Horizontal Escalator Plaque Rail — Collector Medallion Display Trays */
 
 .escalator-section {
   display: flex;
@@ -555,7 +641,7 @@ button:disabled {
   display: flex;
   gap: 11px;
   overflow-x: auto;
-  padding: 2px 1px 4px;
+  padding: 2px 1px 6px;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
@@ -565,15 +651,16 @@ button:disabled {
 }
 
 .plaque-card {
-  flex: 0 0 136px;
+  flex: 0 0 142px;
   text-align: left;
-  padding: 13px;
-  border-radius: 14px;
-  background: var(--obsidian-surface);
-  border: 0.7px solid var(--obsidian-hairline);
+  padding: 13px 13px 12px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(22, 26, 32, 0.94) 0%, rgba(12, 14, 18, 0.98) 100%);
+  border: 0.8px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 20px rgba(0, 0, 0, 0.42);
   display: flex;
   flex-direction: column;
-  transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .plaque-card:active {
@@ -581,8 +668,14 @@ button:disabled {
 }
 
 .plaque-card--selected {
-  background: var(--obsidian-elevated);
-  border: 1.2px solid rgba(214, 177, 104, 0.85);
+  background:
+    radial-gradient(circle at 26% 24%, rgba(214, 177, 104, 0.14) 0%, transparent 62%),
+    linear-gradient(180deg, #1b2027 0%, #101318 100%);
+  border: 1.1px solid rgba(226, 192, 122, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 242, 206, 0.22),
+    0 10px 24px rgba(0, 0, 0, 0.52),
+    0 0 22px rgba(214, 177, 104, 0.14);
 }
 
 .plaque-top {
@@ -592,40 +685,60 @@ button:disabled {
   margin-bottom: 10px;
 }
 
+.plaque-crest-wrap {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.plaque-aura {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  filter: blur(11px);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
 .plaque-crest {
-  width: 44px;
-  height: 44px;
+  position: relative;
+  width: 52px;
+  height: 52px;
   object-fit: contain;
-  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.78));
 }
 
 .plaque-tag {
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  padding: 3px 7px;
+  letter-spacing: 0.14em;
+  padding: 3.5px 7.5px;
   border-radius: 999px;
 }
 
 .plaque-tag--free {
-  background: var(--emerald);
-  color: var(--obsidian);
+  background: linear-gradient(135deg, #5ed1a6, #329572);
+  color: #06140f;
 }
 
 .plaque-tag--gold {
-  background: linear-gradient(135deg, var(--gold-light), var(--gold));
-  color: var(--obsidian);
+  background: linear-gradient(135deg, #fff1c9, var(--gold));
+  color: #0b0d0c;
 }
 
 .plaque-tag--held {
-  background: rgba(61, 158, 124, 0.15);
-  color: var(--emerald);
+  background: rgba(61, 158, 124, 0.18);
+  border: 0.6px solid rgba(94, 199, 160, 0.36);
+  color: var(--emerald-bright);
 }
 
 .plaque-name {
   font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  font-weight: 700;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
   color: var(--stone);
   white-space: nowrap;
@@ -635,43 +748,47 @@ button:disabled {
 
 .plaque-price {
   font-family: var(--font-serif);
-  font-size: 19px;
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 700;
   color: var(--ivory);
-  margin-top: 2px;
+  margin-top: 1px;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
 .plaque-price--free {
-  color: var(--emerald);
+  color: var(--emerald-bright);
 }
 
 .plaque-idx {
   font-size: 11px;
   font-weight: 500;
-  color: var(--gold);
-  margin-top: 2px;
+  color: rgba(214, 177, 104, 0.9);
+  margin-top: 3px;
   font-variant-numeric: tabular-nums;
 }
 
 .acquire-panel {
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 13px;
-  background: var(--obsidian-surface);
-  border: 0.8px solid rgba(214, 177, 104, 0.24);
+  background: linear-gradient(180deg, rgba(21, 25, 31, 0.95) 0%, rgba(12, 14, 18, 0.98) 100%);
+  border: 0.8px solid rgba(214, 177, 104, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 241, 206, 0.08), 0 10px 26px rgba(0, 0, 0, 0.45);
 }
 
 /* Obsidian Surface Card */
 
 .salon-card {
-  border-radius: 18px;
+  border-radius: 16px;
   padding: 15px 16px;
-  background: linear-gradient(180deg, #14171d 0%, #0f1116 100%);
-  border: 1px solid var(--obsidian-hairline);
+  background: linear-gradient(180deg, rgba(22, 26, 32, 0.92) 0%, rgba(13, 15, 19, 0.96) 100%);
+  border: 0.8px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 8px 20px rgba(0, 0, 0, 0.36);
 }
 
 .salon-card--gold {
-  border-color: rgba(214, 177, 104, 0.28);
+  border-color: rgba(214, 177, 104, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 241, 206, 0.1), 0 10px 24px rgba(0, 0, 0, 0.42);
 }
 
 .card-header {
@@ -902,16 +1019,19 @@ button:disabled {
   margin-top: 12px;
   padding: 15px 18px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #f3e3bc 0%, #d8b36a 52%, #a6823e 100%);
-  color: #0b0d0c;
-  font-size: 14.5px;
+  background: linear-gradient(180deg, #faf0d2 0%, #e0ba6c 48%, #ad853a 100%);
+  color: #090b0a;
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: 0 8px 24px rgba(214, 177, 104, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -1px 0 rgba(88, 62, 18, 0.45),
+    0 10px 26px rgba(214, 177, 104, 0.28);
   transition: transform 0.12s ease, filter 0.14s ease;
 }
 
@@ -968,14 +1088,18 @@ button:disabled {
 }
 
 .badge-showcase-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   padding: 16px 12px 14px;
   border-radius: 16px;
-  background: linear-gradient(180deg, #151920 0%, #0d0f13 100%);
-  border: 1px solid rgba(214, 177, 104, 0.24);
+  background:
+    radial-gradient(circle at 50% 42%, rgba(214, 177, 104, 0.1) 0%, transparent 65%),
+    linear-gradient(180deg, #171b22 0%, #0c0e12 100%);
+  border: 0.9px solid rgba(214, 177, 104, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 242, 206, 0.12), 0 10px 24px rgba(0, 0, 0, 0.48);
 }
 
 .badge-showcase-img {
@@ -1139,6 +1263,15 @@ button:disabled {
 
 .nav-item--active {
   color: var(--gold-light);
+}
+
+.nav-item--active::after {
+  content: "";
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--gold-light), transparent);
+  margin-top: 1px;
 }
 
 .nav-badge {
