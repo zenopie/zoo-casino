@@ -7,9 +7,10 @@ import UIKit
 /// - `connect?scope=fvk`: requests read-only handle, shielded address, initial balances,
 ///   and the user's Orchard-grade Full Viewing Key (`erthfvk1...`) for direct zero-app-switch
 ///   balance scanning via `EarthViewScanner`.
-/// - `execute_contract_private`: executes `EnterRound` anonymously via `MsgExecuteContractPrivate`
+/// - `execute_contract_private`: executes `PrivateEnterRound` 100% anonymously via
+///   `MsgExecuteContractPrivate` + generalized `VerifyMembership` (`AppScope` / `AppSignal`),
 ///   with shielded ANML deposit (or `amount=0` for free Ticket #1) and a locally encrypted
-///   value-blind v2 payout note.
+///   value-blind v2 payout note. Zero handle or passport identity is ever revealed on chain.
 /// - `execute_contract`: executes permissionless public contract calls (`SettleRound`, `SweepCaretaker`).
 /// - `vote_caretaker`: jumps straight to Earth Wallet's Caretaker Fund allocation screen.
 @MainActor
@@ -35,42 +36,85 @@ final class EarthWalletConnector {
         ])
     }
 
-    /// Builds an `earthwallet://v1/execute_contract_private` deep link for `EnterRound`,
-    /// encrypting a fresh blind v2 payout note to the user's shielded `ekPub`.
+    /// Builds an `earthwallet://v1/execute_contract_private` deep link for 100% anonymous
+    /// `PrivateEnterRound`, attaching generalized app-scoped membership proof requests
+    /// (`zoo:round:<round_id>:ticket:<ticket_index>`) and a locally encrypted blind v2 payout note.
     func makeEnterLotteryURL(
         contract: String,
         roundID: UInt64,
-        handle: String,
-        tier: EscalatorTier,
-        quantity: Int = 1,
+        roundStartedAt: UInt64,
+        tiers: [EscalatorTier],
         totalAmountUanml: UInt64,
+        recipientOwnerPK: EarthFr,
         recipientEkPub: Data
     ) throws -> URL? {
+        guard !tiers.isEmpty, let firstTier = tiers.first else { return nil }
         let nonce = UUID().uuidString.prefix(12).lowercased()
         pendingStateNonce = nonce
-        let qty = max(1, quantity)
+        let qty = tiers.count
 
-        let payout = try EarthNoteCipher.makeBlindPayout(
-            toEkPub: recipientEkPub,
+        let payout = try EarthNoteCipher.makeBlindPayoutWithPC(
+            toOwnerPK: recipientOwnerPK,
+            ekPub: recipientEkPub,
             memo: "Zoo Casino R\(roundID)"
         )
+        let maxPredecessor: UInt64 = roundStartedAt >= 86_400 ? roundStartedAt - 86_400 : 0
+
+        var entries: [[String: Any]] = []
+        var membershipRequests: [[String: Any]] = []
+        entries.reserveCapacity(qty)
+        membershipRequests.reserveCapacity(qty)
+
+        var roundBE = roundID.bigEndian
+        let roundBytes = Data(bytes: &roundBE, count: 8)
+
+        for (idx, tier) in tiers.enumerated() {
+            let ticketIdx = UInt32(tier.ticketIndex)
+            entries.append([
+                "ticket_index": ticketIdx,
+                "root": "{{PROOF_\(idx)_ROOT}}",
+                "nullifier": "{{PROOF_\(idx)_NULLIFIER}}",
+                "proof": "{{PROOF_\(idx)_PROOF}}",
+            ])
+
+            let appScope = Data("zoo:round:\(roundID):ticket:\(ticketIdx)".utf8)
+            var idxBE = ticketIdx.bigEndian
+            var signal = Data()
+            signal.reserveCapacity(8 + 4 + 32 + 177)
+            signal.append(roundBytes)
+            signal.append(Data(bytes: &idxBE, count: 4))
+            signal.append(payout.pcData)
+            signal.append(payout.ciphertextData)
+
+            membershipRequests.append([
+                "app_scope_b64": appScope.base64EncodedString(),
+                "signal_b64": signal.base64EncodedString(),
+                "max_activation": UInt64(0),
+                "max_predecessor": maxPredecessor,
+            ])
+        }
+
         let msgObj: [String: Any] = [
-            "enter_round": [
-                "handle": handle,
-                "quantity": qty,
-                "payout_rho_hex": payout.rhoHex,
-                "payout_rcm_hex": payout.rcmHex,
-                "payout_ciphertext_hex": payout.ciphertextHex,
+            "private_enter_round": [
+                "entries": entries,
+                "payout_pc": payout.pcData.base64EncodedString(),
+                "payout_ciphertext": payout.ciphertextData.base64EncodedString(),
             ]
         ]
         let msgData = try JSONSerialization.data(withJSONObject: msgObj, options: [.sortedKeys])
         guard let msgJSON = String(data: msgData, encoding: .utf8) else { return nil }
 
+        let proofsData = try JSONSerialization.data(withJSONObject: membershipRequests, options: [.sortedKeys])
+        guard let proofsJSON = String(data: proofsData, encoding: .utf8) else { return nil }
+
+        // Each on-chain VerifyMembership call charges 2,000,000 gas; reserve 1,000,000 for wasm + vault swap.
+        let wasmGasLimit = min(UInt64(10_000_000), UInt64(1_000_000) + UInt64(qty) * UInt64(2_500_000))
+
         let title: String
         if totalAmountUanml == 0 {
-            title = "Claim Free Ticket #\(tier.ticketIndex)"
+            title = "Claim Free Ticket #\(firstTier.ticketIndex)"
         } else if qty == 1 {
-            title = "Buy Ticket #\(tier.ticketIndex) · \(ZooFormat.anml(totalAmountUanml)) ANML"
+            title = "Buy Ticket #\(firstTier.ticketIndex) · \(ZooFormat.anml(totalAmountUanml)) ANML"
         } else {
             title = "Buy \(qty) Tickets · \(ZooFormat.anml(totalAmountUanml)) ANML"
         }
@@ -83,6 +127,8 @@ final class EarthWalletConnector {
             "title": title,
             "denom": "uanml",
             "amount": String(totalAmountUanml),
+            "wasm_gas_limit": String(wasmGasLimit),
+            "membership_proofs": proofsJSON,
             "msg": msgJSON,
         ])
     }

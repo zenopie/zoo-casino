@@ -39,13 +39,16 @@ final class CasinoStore {
 
     private struct PendingLotteryEntry {
         let roundID: UInt64
+        let tiers: [EscalatorTier]
         let firstTier: EscalatorTier
         let quantity: Int
         let totalPaidUanml: UInt64
         let totalBurnUanml: UInt64
+        let baseTicketID: UInt64
     }
 
     private var pendingLotteryEntry: PendingLotteryEntry?
+    private static let privateTicketsStorageKey = "zoo.casino.private.tickets.v1"
 
     struct AcquiredTicketEvent: Identifiable, Equatable {
         let id = UUID()
@@ -126,8 +129,10 @@ final class CasinoStore {
         return caretakerHourlyErth / erthPerAnml
     }
 
+    /// Max 3 tickets per tx so 3 UltraHonk membership proofs (~59 KB JSON, ~8.5M gas)
+    /// fit cleanly inside the chain's 64 KB `MaxPrivateWasmMsgBytes` and 10M `MaxPrivateWasmGas`.
     var maxSelectableQuantity: Int {
-        max(1, min(4, ZooBadgeSpec.totalBadges - ownedCount))
+        max(1, min(3, ZooBadgeSpec.totalBadges - ownedCount))
     }
 
     var clampedTicketQuantity: Int {
@@ -282,18 +287,25 @@ final class CasinoStore {
             recentDraws = draws.draws
             isPreviewMode = false
 
+            var mergedByIndex: [UInt32: TicketRecord] = [:]
+            for local in loadPrivateTickets(roundID: round.round_id) {
+                mergedByIndex[local.ticket_index] = local
+            }
             if let handle = wallet?.handle, !handle.isEmpty {
                 let mine = try await client.smartQuery(
                     contract: contract,
                     queryObject: ["human_tickets": ["handle": handle]],
                     as: HumanTicketsPayload.self
                 )
-                myTickets = mine.tickets
-                if let maxIdx = mine.tickets.map({ Int($0.ticket_index) }).max() {
-                    recordHighestBadgeTier(maxIdx)
+                for ticket in mine.tickets {
+                    mergedByIndex[ticket.ticket_index] = ticket
                 }
-                previewTierIndex = nextTicketIndex
             }
+            myTickets = mergedByIndex.values.sorted { $0.ticket_index < $1.ticket_index }
+            if let maxIdx = myTickets.map({ Int($0.ticket_index) }).max() {
+                recordHighestBadgeTier(maxIdx)
+            }
+            previewTierIndex = nextTicketIndex
         } catch {
             if config.usePreviewFallback {
                 isPreviewMode = true
@@ -346,11 +358,39 @@ final class CasinoStore {
         wallet = nil
         WalletSession.clear()
         EarthViewKeychain.delete()
+        clearPrivateTickets()
         Task { await fvkScanner.clearCache() }
         myTickets = []
         pendingLotteryEntry = nil
         lastScanError = nil
         previewTierIndex = 1
+    }
+
+    private func loadPrivateTickets(roundID: UInt64) -> [TicketRecord] {
+        guard let data = UserDefaults.standard.data(forKey: Self.privateTicketsStorageKey),
+              let map = try? JSONDecoder().decode([String: [TicketRecord]].self, from: data) else {
+            return []
+        }
+        return map[String(roundID)] ?? []
+    }
+
+    private func appendPrivateTickets(roundID: UInt64, tickets: [TicketRecord]) {
+        var map: [String: [TicketRecord]] = [:]
+        if let data = UserDefaults.standard.data(forKey: Self.privateTicketsStorageKey),
+           let existing = try? JSONDecoder().decode([String: [TicketRecord]].self, from: data) {
+            map = existing
+        }
+        var byIdx: [UInt32: TicketRecord] = [:]
+        for t in map[String(roundID)] ?? [] { byIdx[t.ticket_index] = t }
+        for t in tickets { byIdx[t.ticket_index] = t }
+        map[String(roundID)] = byIdx.values.sorted { $0.ticket_index < $1.ticket_index }
+        if let encoded = try? JSONEncoder().encode(map) {
+            UserDefaults.standard.set(encoded, forKey: Self.privateTicketsStorageKey)
+        }
+    }
+
+    private func clearPrivateTickets() {
+        UserDefaults.standard.removeObject(forKey: Self.privateTicketsStorageKey)
     }
 
     private func applyWalletUpdate(shieldedErth: UInt64?, shieldedAnml: UInt64?, fvk: String?) {
@@ -370,14 +410,14 @@ final class CasinoStore {
         session.save()
     }
 
-    private func resolveRecipientEkPub(for wallet: WalletSession) -> Data? {
+    private func resolveRecipientKeys(for wallet: WalletSession) -> (ownerPK: EarthFr, ekPub: Data)? {
         if let rawFvk = EarthViewKeychain.load(),
            let fvk = try? EarthFullViewingKey.decode(rawFvk) {
-            return fvk.ekPub
+            return (fvk.ownerPK, fvk.ekPub)
         }
         if !wallet.shieldedAddress.isEmpty,
            let addr = try? EarthShieldedAddress.decode(wallet.shieldedAddress) {
-            return addr.ekPub
+            return (addr.ownerPK, addr.ekPub)
         }
         return nil
     }
@@ -394,11 +434,11 @@ final class CasinoStore {
         let totalBurnUanml = selectedBuyBurnUanml
 
         if !isPreviewMode, config.isLiveContractConfigured, !wallet.isSandboxDemo {
-            guard !wallet.handle.isEmpty else {
-                bannerMessage = "Claim a @handle in Earth Wallet first."
+            guard wallet.registered else {
+                bannerMessage = "Register your passport in Earth Wallet first."
                 return
             }
-            guard let ekPub = resolveRecipientEkPub(for: wallet) else {
+            guard let recipient = resolveRecipientKeys(for: wallet) else {
                 bannerMessage = "Reconnect Earth Wallet to refresh your shielded address."
                 showConnectSheet = true
                 return
@@ -407,18 +447,20 @@ final class CasinoStore {
                 let url = try connector.makeEnterLotteryURL(
                     contract: config.contractAddress,
                     roundID: currentRound.round_id,
-                    handle: wallet.handle,
-                    tier: firstTier,
-                    quantity: qty,
+                    roundStartedAt: currentRound.started_at,
+                    tiers: tiers,
                     totalAmountUanml: totalPaidUanml,
-                    recipientEkPub: ekPub
+                    recipientOwnerPK: recipient.ownerPK,
+                    recipientEkPub: recipient.ekPub
                 )
                 pendingLotteryEntry = PendingLotteryEntry(
                     roundID: currentRound.round_id,
+                    tiers: tiers,
                     firstTier: firstTier,
                     quantity: qty,
                     totalPaidUanml: totalPaidUanml,
-                    totalBurnUanml: totalBurnUanml
+                    totalBurnUanml: totalBurnUanml,
+                    baseTicketID: currentRound.total_tickets
                 )
                 if !connector.open(url) {
                     pendingLotteryEntry = nil
@@ -642,7 +684,25 @@ final class CasinoStore {
             applyWalletUpdate(shieldedErth: erth, shieldedAnml: anml, fvk: fvk)
             if let pending = pendingLotteryEntry {
                 pendingLotteryEntry = nil
+                let now = UInt64(Date().timeIntervalSince1970)
+                let newRecords = pending.tiers.enumerated().map { offset, tier in
+                    TicketRecord(
+                        ticket_id: pending.baseTicketID + UInt64(offset),
+                        ticket_index: UInt32(tier.ticketIndex),
+                        anml_multiple_bps: tier.anmlMultipleBps,
+                        paid_uanml: String(tier.priceUanml),
+                        burned_anml_uanml: String(tier.burnUanml),
+                        entered_at: now
+                    )
+                }
+                appendPrivateTickets(roundID: pending.roundID, tickets: newRecords)
+                var byIdx: [UInt32: TicketRecord] = [:]
+                for t in myTickets { byIdx[t.ticket_index] = t }
+                for t in newRecords { byIdx[t.ticket_index] = t }
+                myTickets = byIdx.values.sorted { $0.ticket_index < $1.ticket_index }
+
                 recordHighestBadgeTier(pending.firstTier.ticketIndex + max(0, pending.quantity - 1))
+                previewTierIndex = nextTicketIndex
                 acquiredReveal = AcquiredTicketEvent(
                     roundID: pending.roundID,
                     ticketIndex: pending.firstTier.ticketIndex,

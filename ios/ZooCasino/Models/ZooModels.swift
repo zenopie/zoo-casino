@@ -46,7 +46,7 @@ struct WalletSession: Codable, Equatable {
     var isSandboxDemo: Bool
 
     var displayHandle: String {
-        handle.isEmpty ? "Unclaimed" : "@\(handle)"
+        handle.isEmpty ? (registered ? "Shielded" : "Connected") : "@\(handle)"
     }
 
     static let storageKey = "zoo.casino.wallet.session.v3"

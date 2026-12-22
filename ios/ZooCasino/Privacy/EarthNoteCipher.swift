@@ -81,13 +81,27 @@ enum EarthNoteCipher {
         return epk + box.ciphertext + box.tag
     }
 
-    /// Generates a fresh blind v2 payout triple `(rhoHex, rcmHex, ciphertextHex)` for `EnterRound`.
+    /// Generates a fresh blind v2 payout triple `(rhoHex, rcmHex, ciphertextHex)` for legacy `EnterRound`.
     static func makeBlindPayout(toEkPub ekPub: Data, memo: String) throws -> (rhoHex: String, rcmHex: String, ciphertextHex: String) {
         let rho = EarthFr.randomField()
         let rcm = EarthFr.randomField()
         let ct = try encryptBlind(rho: rho, rcm: rcm, memo: Data(memo.utf8), toEkPub: ekPub)
         let ctHex = ct.map { String(format: "%02x", $0) }.joined()
         return (rho.hex, rcm.hex, ctHex)
+    }
+
+    /// Generates a fresh blind v2 payout commitment `(pcData: 32B, ciphertextData: 177B)` for
+    /// 100% anonymous `PrivateEnterRound`, binding `pc = Poseidon2(TAG_PC, ownerPK, rho, rcm)`.
+    static func makeBlindPayoutWithPC(
+        toOwnerPK ownerPK: EarthFr,
+        ekPub: Data,
+        memo: String
+    ) throws -> (pcData: Data, ciphertextData: Data) {
+        let rho = EarthFr.randomField()
+        let rcm = EarthFr.randomField()
+        let pc = EarthPrivacyHash.pc(ownerPK: ownerPK, rho: rho, rcm: rcm)
+        let ct = try encryptBlind(rho: rho, rcm: rcm, memo: Data(memo.utf8), toEkPub: ekPub)
+        return (pc.bytes, ct)
     }
 
     // MARK: - Trial Decryption (v1 217B, v2 177B, Open Mint 0B)

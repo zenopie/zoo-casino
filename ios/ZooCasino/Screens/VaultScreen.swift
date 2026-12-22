@@ -303,7 +303,7 @@ struct VaultScreen: View {
                     ForEach(draw.winners) { w in
                         HStack {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("@\(w.handle)")
+                                Text(w.handle == "Anonymous" ? "Anonymous" : "@\(w.handle)")
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(SalonTheme.ivory)
                                 Text(w.prize_tier)
