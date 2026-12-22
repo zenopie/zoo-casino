@@ -58,7 +58,6 @@ export const SalonView: React.FC<SalonViewProps> = ({
   const maxQty = Math.max(1, Math.min(3, TOTAL_BADGES - ownedCount));
   const clampedQty = Math.min(Math.max(1, quantity), maxQty);
 
-  // Next 4 upcoming badges in the ticket shop (slides forward as you unlock).
   const startIdx = ownedCount >= TOTAL_BADGES ? Math.max(1, TOTAL_BADGES - 3) : nextTicketIndex;
   const endIdx = Math.min(TOTAL_BADGES, startIdx + 3);
   const escalatorTiers: EscalatorTier[] = [];
@@ -71,7 +70,6 @@ export const SalonView: React.FC<SalonViewProps> = ({
     selectedTiers.push(steppedTier(basePriceUanml, i, ownedCount));
   }
   const totalUanml = selectedTiers.reduce((acc, t) => acc + t.priceUanml, 0n);
-  const totalBurnUanml = selectedTiers.reduce((acc, t) => acc + t.burnUanml, 0n);
   const selectedMaxIdx = selectedTiers[selectedTiers.length - 1]?.ticketIndex ?? nextTicketIndex;
 
   const grandJackpot = toBigIntSafe(round.grand_jackpot_uanml);
@@ -96,11 +94,11 @@ export const SalonView: React.FC<SalonViewProps> = ({
 
   const ctaLabel = (() => {
     if (!wallet) return hasProvider ? "Connect Earth Wallet" : "Open in Earth Wallet";
-    if (isSubmitting) return "Confirming in Earth Wallet…";
+    if (isSubmitting) return "Confirming…";
     if (ownedCount >= TOTAL_BADGES) return "All 50 Badges Unlocked";
-    if (totalUanml === 0n) return "Claim Free Ticket #1 · Sovereign";
+    if (totalUanml === 0n) return "Claim Free Ticket";
     if (clampedQty === 1) {
-      return `Buy Ticket #${selectedTiers[0].ticketIndex} · ${formatAnml(totalUanml)} ANML`;
+      return `Buy #${selectedTiers[0].ticketIndex} · ${formatAnml(totalUanml)} ANML`;
     }
     return `Buy ${clampedQty} Tickets · ${formatAnml(totalUanml)} ANML`;
   })();
@@ -110,8 +108,12 @@ export const SalonView: React.FC<SalonViewProps> = ({
       {/* Hero Grand Jackpot Baize Card */}
       <section className="baize-card">
         <div className="baize-top-row">
-          <span className="eyebrow">Weekly Private Lottery</span>
           <span className="round-chip">Round #{round.round_id}</span>
+          {caretakerHourlyAnml > 0 ? (
+            <span className="caretaker-inline">
+              +{caretakerHourlyAnml >= 1 ? caretakerHourlyAnml.toFixed(2) : caretakerHourlyAnml.toFixed(3)} ANML/hr
+            </span>
+          ) : null}
         </div>
 
         <div className="jackpot-hero">
@@ -122,15 +124,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
           </div>
           {oneAnmlUerth ? (
             <div className="jackpot-sub">
-              ≈ {formatErthEquivalent(grandJackpot, oneAnmlUerth)} ERTH at Pool 1 spot
-            </div>
-          ) : null}
-          {caretakerHourlyAnml > 0 ? (
-            <div className="caretaker-ticker">
-              <span>✦</span>
-              <span>
-                +{caretakerHourlyAnml >= 1 ? caretakerHourlyAnml.toFixed(2) : caretakerHourlyAnml.toFixed(4)} ANML/hr from Caretaker
-              </span>
+              ≈ {formatErthEquivalent(grandJackpot, oneAnmlUerth)} ERTH
             </div>
           ) : null}
         </div>
@@ -144,7 +138,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
           </div>
           <div className="countdown-cell">
             <div className="countdown-num">{String(cd.hours).padStart(2, "0")}</div>
-            <div className="countdown-lbl">Hours</div>
+            <div className="countdown-lbl">Hrs</div>
           </div>
           <div className="countdown-cell">
             <div className="countdown-num">{String(cd.minutes).padStart(2, "0")}</div>
@@ -159,58 +153,52 @@ export const SalonView: React.FC<SalonViewProps> = ({
         <div className="meta-trio">
           <div className="meta-pill">
             <div className="meta-pill-val meta-pill-val--emerald">
-              {ownedCount === 0 ? "FREE" : `${ownedCount} Held`}
+              {ownedCount === 0 ? "FREE" : `${ownedCount}`}
             </div>
             <div className="meta-pill-lbl">
-              {ownedCount === 0 ? "Ticket #1" : "Your Stubs"}
+              {ownedCount === 0 ? "First Ticket" : "Your Tickets"}
             </div>
           </div>
           <div className="meta-pill">
             <div className="meta-pill-val">
               {round.unique_humans} / {round.total_tickets}
             </div>
-            <div className="meta-pill-lbl">Humans / Tix</div>
+            <div className="meta-pill-lbl">Players / Tix</div>
           </div>
           <div className="meta-pill">
             <div className="meta-pill-val">
               {formatOdds(ownedCount, round.total_tickets, ownedCount === 0 ? clampedQty : 0)}
             </div>
-            <div className="meta-pill-lbl">
-              {ownedCount === 0 ? "Est. Odds" : "Win Odds"}
-            </div>
+            <div className="meta-pill-lbl">Odds</div>
           </div>
         </div>
       </section>
 
-      {/* Guaranteed Mini Prizes Card */}
+      {/* Weekly Prizes Card */}
       <section className="salon-card">
-        <div className="card-header">
-          <span className="card-title">Guaranteed Weekly Prizes</span>
-          <span className="card-subtitle">Paid every draw</span>
-        </div>
         <div className="mini-pool-row">
+          <span className="card-title">Weekly Prizes</span>
           <div className="mini-pool-amount">
             {formatAnml(guaranteedPool)}
             <span>ANML</span>
           </div>
-          <span className="card-subtitle">10% burned · 70% jackpot · 20% minis</span>
         </div>
         <div className="split-bar">
           <div className="split-bar-main" />
           <div className="split-bar-minis" />
         </div>
         <div className="split-legend">
-          <span>60% Top Weekly Winner</span>
-          <span>40% Mini Winners</span>
+          <span>60% Main</span>
+          <span>40% Minis</span>
         </div>
       </section>
 
-      {/* Next-4-Badges Escalator & Ticket Entry */}
+      {/* Next-4-Badges Escalator & Buy */}
       <section className="salon-card salon-card--gold">
         <div className="card-header">
           <span className="card-title">Next Badges</span>
           <button type="button" className="card-subtitle" onClick={onOpenAllBadges}>
-            All 50 Badges →
+            All 50 →
           </button>
         </div>
 
@@ -259,51 +247,41 @@ export const SalonView: React.FC<SalonViewProps> = ({
             disabled={isSettling || !wallet}
             onClick={wallet ? onSettleRound : onConnect}
           >
-            {isSettling ? "Fetching drand Quicknet Beacon…" : `Settle Round #${round.round_id}`}
+            {isSettling ? "Settling…" : `Settle Round #${round.round_id}`}
           </button>
         ) : isLockdown ? (
           <button type="button" className="ghost-cta" disabled>
-            Betting Locked · Awaiting drand Draw
+            Awaiting Draw
           </button>
         ) : (
           <>
             {ownedCount < TOTAL_BADGES ? (
               <div className="buy-summary-row">
-                <div>
-                  <div className="eyebrow" style={{ marginBottom: 4 }}>
-                    Tickets (Max 3 / Tx)
-                  </div>
-                  <div className="qty-stepper">
-                    <button
-                      type="button"
-                      className="qty-btn"
-                      disabled={clampedQty <= 1}
-                      onClick={() => onQuantityChange(clampedQty - 1)}
-                      aria-label="Decrease quantity"
-                    >
-                      −
-                    </button>
-                    <span className="qty-val">{clampedQty}</span>
-                    <button
-                      type="button"
-                      className="qty-btn"
-                      disabled={clampedQty >= maxQty}
-                      onClick={() => onQuantityChange(clampedQty + 1)}
-                      aria-label="Increase quantity"
-                    >
-                      +
-                    </button>
-                  </div>
+                <div className="qty-stepper">
+                  <button
+                    type="button"
+                    className="qty-btn"
+                    disabled={clampedQty <= 1}
+                    onClick={() => onQuantityChange(clampedQty - 1)}
+                    aria-label="Decrease quantity"
+                  >
+                    −
+                  </button>
+                  <span className="qty-val">{clampedQty}</span>
+                  <button
+                    type="button"
+                    className="qty-btn"
+                    disabled={clampedQty >= maxQty}
+                    onClick={() => onQuantityChange(clampedQty + 1)}
+                    aria-label="Increase quantity"
+                  >
+                    +
+                  </button>
                 </div>
 
                 <div className="buy-cost-block">
                   <div className="buy-cost-main">
                     {totalUanml === 0n ? "FREE" : `${formatAnml(totalUanml)} ANML`}
-                  </div>
-                  <div className="buy-cost-sub">
-                    {totalBurnUanml > 0n
-                      ? `${formatAnml(totalBurnUanml)} ANML burned → ERTH`
-                      : "Verified human free entry"}
                   </div>
                 </div>
               </div>
@@ -326,13 +304,9 @@ export const SalonView: React.FC<SalonViewProps> = ({
               }}
             >
               {insufficientAnml
-                ? `Need ${formatAnml(totalUanml)} Shielded ANML`
+                ? `Need ${formatAnml(totalUanml)} ANML`
                 : ctaLabel}
             </button>
-
-            <div className="privacy-footnote">
-              100% anonymous entry · Zero-knowledge passport proof · Blind shielded payout note
-            </div>
           </>
         )}
       </section>

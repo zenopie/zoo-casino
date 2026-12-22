@@ -26,13 +26,12 @@ import {
   type ConnectedWallet,
 } from "./wallet/earthProvider";
 import { AllBadgesModal } from "./components/AllBadgesModal";
-import { GamesView } from "./components/GamesView";
 import { MenuModal } from "./components/MenuModal";
 import { SalonView } from "./components/SalonView";
 import { TicketAcquiredModal, type AcquiredEvent } from "./components/TicketAcquiredModal";
 import { VaultView } from "./components/VaultView";
 
-type Tab = "lottery" | "games" | "vault";
+type Tab = "lottery" | "vault";
 
 const HIGHEST_TIER_KEY = "zoo.casino.web.highestTier.v1";
 
@@ -54,9 +53,11 @@ function saveHighestTier(tier: number): void {
 }
 
 export const App: React.FC = () => {
-  // Default view is Weekly Lottery (per user preference).
   const [tab, setTab] = useState<Tab>("lottery");
   const [hasProvider, setHasProvider] = useState<boolean>(() => Boolean(getEarthProvider()));
+  const [isInWalletBrowser, setIsInWalletBrowser] = useState<boolean>(() =>
+    Boolean(getEarthProvider()?.isInWalletBrowser),
+  );
   const [wallet, setWallet] = useState<ConnectedWallet | null>(null);
 
   const [round, setRound] = useState<RoundSnapshot>(emptyRound);
@@ -78,7 +79,7 @@ export const App: React.FC = () => {
   const [isSettling, setIsSettling] = useState(false);
 
   const [showAllBadges, setShowAllBadges] = useState(false);
-  const [menuSection, setMenuSection] = useState<"patronage" | "ledger" | "wallet" | null>(null);
+  const [showMenu, setShowMenu] = useState(false);
   const [acquiredEvent, setAcquiredEvent] = useState<AcquiredEvent | null>(null);
   const [toast, setToast] = useState<{ kind: "info" | "error"; text: string } | null>(null);
 
@@ -128,26 +129,27 @@ export const App: React.FC = () => {
       } catch (err) {
         setToast({
           kind: "error",
-          text: err instanceof Error ? `Node sync failed: ${err.message}` : "Unable to reach earth-3 LCD.",
+          text: err instanceof Error ? err.message : "Unable to reach earth-3 LCD.",
         });
       }
     },
     [wallet, scanMyTickets],
   );
 
-  // Live 1s countdown ticker
   useEffect(() => {
     const id = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  // Detect `window.earth` + auto-restore session if already granted for zoo.casino
   useEffect(() => {
     let active = true;
     const initProvider = async () => {
-      const present = Boolean(getEarthProvider());
-      if (active) setHasProvider(present);
-      const restored = present ? await restoreEarthSession() : null;
+      const p = getEarthProvider();
+      if (active) {
+        setHasProvider(Boolean(p));
+        setIsInWalletBrowser(Boolean(p?.isInWalletBrowser));
+      }
+      const restored = p ? await restoreEarthSession() : null;
       if (!active) return;
       if (restored) setWallet(restored);
       await refreshChain(restored);
@@ -169,13 +171,13 @@ export const App: React.FC = () => {
   const handleConnect = async () => {
     if (!getEarthProvider()) {
       setHasProvider(false);
-      setMenuSection("wallet");
+      setShowMenu(true);
       return;
     }
     try {
       const connected = await connectEarthWallet();
       setWallet(connected);
-      setToast({ kind: "info", text: "Connected to Earth Wallet." });
+      setToast({ kind: "info", text: "Connected." });
       await refreshChain(connected);
     } catch (err) {
       setToast({
@@ -202,8 +204,8 @@ export const App: React.FC = () => {
     await disconnectEarthWallet();
     setWallet(null);
     setMyTickets([]);
-    setMenuSection(null);
-    setToast({ kind: "info", text: "Disconnected from Earth Wallet." });
+    setShowMenu(false);
+    setToast({ kind: "info", text: "Disconnected." });
   };
 
   const handleBuyTickets = async (tiers: EscalatorTier[], totalUanml: bigint) => {
@@ -212,10 +214,7 @@ export const App: React.FC = () => {
       return;
     }
     if (!wallet.registered) {
-      setToast({
-        kind: "error",
-        text: "Register your passport in Earth Wallet first to claim or buy tickets.",
-      });
+      setToast({ kind: "error", text: "Register your passport in Earth Wallet first." });
       return;
     }
     setIsSubmitting(true);
@@ -247,7 +246,6 @@ export const App: React.FC = () => {
         txHash: res.txHash,
       });
 
-      // Refresh chain state & decrypt newly minted tickets from round_tickets.
       await refreshChain(updatedWallet);
     } catch (err) {
       setToast({
@@ -264,17 +262,11 @@ export const App: React.FC = () => {
     setToast(null);
     try {
       const res = await executeSweepCaretaker();
-      setToast({
-        kind: "info",
-        text: `Caretaker rewards swept into prize pool (${res.txHash.slice(0, 10)}…).`,
-      });
-      setMenuSection(null);
+      setToast({ kind: "info", text: `Claimed (${res.txHash.slice(0, 10)}…).` });
+      setShowMenu(false);
       await refreshChain();
     } catch (err) {
-      setToast({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Sweep cancelled.",
-      });
+      setToast({ kind: "error", text: err instanceof Error ? err.message : "Cancelled." });
     } finally {
       setIsSweeping(false);
     }
@@ -285,7 +277,7 @@ export const App: React.FC = () => {
     if (provider?.voteCaretaker) {
       try {
         await provider.voteCaretaker({ optionId: ZOO_CONFIG.caretakerOptionId });
-        setMenuSection(null);
+        setShowMenu(false);
         return;
       } catch {
         // fall through
@@ -293,7 +285,7 @@ export const App: React.FC = () => {
     }
     setToast({
       kind: "info",
-      text: `Allocate Caretaker votes to Option #${ZOO_CONFIG.caretakerOptionId} (Zoo Casino) in Earth Wallet's Vote tab.`,
+      text: `Vote Option #${ZOO_CONFIG.caretakerOptionId} in Earth Wallet's Vote tab.`,
     });
   };
 
@@ -303,10 +295,7 @@ export const App: React.FC = () => {
     try {
       const sig = await fetchDrandQuicknetSignature(round.target_drand_round);
       const res = await executeSettleRound(round.round_id, round.target_drand_round, sig);
-      setToast({
-        kind: "info",
-        text: `Round #${round.round_id} settled (${res.txHash.slice(0, 10)}…).`,
-      });
+      setToast({ kind: "info", text: `Round settled (${res.txHash.slice(0, 10)}…).` });
       await refreshChain();
     } catch (err) {
       setToast({
@@ -320,24 +309,17 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      {/* Slim Salon Header */}
-      <header className="top-bar">
-        <button
-          type="button"
-          className="brand-mark"
-          onClick={() => setTab("lottery")}
-        >
+      {/* Slim Header — reserves top-right clearance for Earth Wallet's Mini-App Capsule */}
+      <header className={`top-bar ${isInWalletBrowser ? "top-bar--mini-capsule" : ""}`}>
+        <button type="button" className="brand-mark" onClick={() => setTab("lottery")}>
           <img src="/zoo-logo.png" alt="Zoo Casino" className="brand-logo" />
-          <div>
-            <div className="brand-title">ZOO CASINO</div>
-            <div className="brand-sub">Salon Privé · earth-3</div>
-          </div>
+          <span className="brand-title">ZOO CASINO</span>
         </button>
 
         <button
           type="button"
           className={`wallet-pill ${wallet ? "wallet-pill--connected" : ""}`}
-          onClick={() => (wallet ? setMenuSection("wallet") : void handleConnect())}
+          onClick={() => (wallet ? setShowMenu(true) : void handleConnect())}
         >
           {wallet ? (
             <>
@@ -345,7 +327,7 @@ export const App: React.FC = () => {
               <span className="wallet-pill-bal">{formatAnml(wallet.shieldedAnmlUanml)} ANML</span>
             </>
           ) : (
-            <span>{hasProvider ? "Connect" : "Wallet"}</span>
+            <span>Connect</span>
           )}
         </button>
       </header>
@@ -362,15 +344,6 @@ export const App: React.FC = () => {
             >
               ✕
             </button>
-          </div>
-        ) : null}
-
-        {!hasProvider && !wallet ? (
-          <div className="toast-banner toast-banner--info">
-            <span>
-              Open <strong>zoo.casino</strong> inside <strong>Earth Wallet</strong> (Apps tab) for
-              seamless zero-switch shielded tickets.
-            </span>
           </div>
         ) : null}
 
@@ -394,13 +367,7 @@ export const App: React.FC = () => {
             onSettleRound={() => void handleSettleRound()}
             onOpenAllBadges={() => setShowAllBadges(true)}
           />
-        ) : null}
-
-        {tab === "games" ? (
-          <GamesView round={round} onSelectLottery={() => setTab("lottery")} />
-        ) : null}
-
-        {tab === "vault" ? (
+        ) : (
           <VaultView
             round={round}
             myTickets={myTickets}
@@ -412,29 +379,35 @@ export const App: React.FC = () => {
             onOpenAllBadges={() => setShowAllBadges(true)}
             onRefresh={() => void refreshChain()}
           />
-        ) : null}
+        )}
       </main>
 
-      {/* Native-feeling Bottom Tab Bar */}
-      <nav className="bottom-nav" aria-label="Salon navigation">
+      {/* Bottom Tab Bar: Lottery · Vault · Menu */}
+      <nav className="bottom-nav" aria-label="Navigation">
         <button
           type="button"
-          className={`nav-item ${tab === "lottery" || tab === "games" ? "nav-item--active" : ""}`}
-          onClick={() => setTab((prev) => (prev === "lottery" ? "games" : "lottery"))}
+          className={`nav-item ${tab === "lottery" && !showMenu ? "nav-item--active" : ""}`}
+          onClick={() => {
+            setShowMenu(false);
+            setTab("lottery");
+          }}
         >
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="3" width="7" height="7" rx="1.5" />
-            <rect x="14" y="3" width="7" height="7" rx="1.5" />
-            <rect x="3" y="14" width="7" height="7" rx="1.5" />
-            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+            <path d="M13 5v2" />
+            <path d="M13 17v2" />
+            <path d="M13 11v2" />
           </svg>
-          <span>{tab === "games" ? "Lottery" : "Games"}</span>
+          <span>Lottery</span>
         </button>
 
         <button
           type="button"
-          className={`nav-item ${tab === "vault" ? "nav-item--active" : ""}`}
-          onClick={() => setTab("vault")}
+          className={`nav-item ${tab === "vault" && !showMenu ? "nav-item--active" : ""}`}
+          onClick={() => {
+            setShowMenu(false);
+            setTab("vault");
+          }}
         >
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 2L3 7v6c0 5 3.8 9.2 9 10 5.2-.8 9-5 9-10V7l-9-5z" />
@@ -446,8 +419,8 @@ export const App: React.FC = () => {
 
         <button
           type="button"
-          className={`nav-item ${menuSection ? "nav-item--active" : ""}`}
-          onClick={() => setMenuSection("patronage")}
+          className={`nav-item ${showMenu ? "nav-item--active" : ""}`}
+          onClick={() => setShowMenu(true)}
         >
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <line x1="4" y1="7" x2="20" y2="7" />
@@ -462,9 +435,8 @@ export const App: React.FC = () => {
         <AllBadgesModal highestTier={highestTier} onClose={() => setShowAllBadges(false)} />
       ) : null}
 
-      {menuSection ? (
+      {showMenu ? (
         <MenuModal
-          initialSection={menuSection}
           ledger={ledger}
           caretaker={caretaker}
           oneAnmlUerth={oneAnmlUerth}
@@ -476,7 +448,7 @@ export const App: React.FC = () => {
           onConnect={() => void handleConnect()}
           onSyncWallet={() => void handleSyncWallet()}
           onDisconnect={() => void handleDisconnect()}
-          onClose={() => setMenuSection(null)}
+          onClose={() => setShowMenu(false)}
         />
       ) : null}
 

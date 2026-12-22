@@ -34,22 +34,19 @@ export const VaultView: React.FC<VaultViewProps> = ({
 
   return (
     <>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
-        <div>
-          <div className="eyebrow">Private Holdings</div>
-          <h1
-            style={{
-              margin: "4px 0 0",
-              fontFamily: "var(--font-serif)",
-              fontSize: 26,
-              fontWeight: 600,
-            }}
-          >
-            The Vault
-          </h1>
-        </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <h1
+          style={{
+            margin: 0,
+            fontFamily: "var(--font-serif)",
+            fontSize: 25,
+            fontWeight: 600,
+          }}
+        >
+          Vault
+        </h1>
         <button type="button" className="round-chip" onClick={onRefresh}>
-          {isScanningTickets ? "Scanning…" : "↻ Rescan"}
+          {isScanningTickets ? "Scanning…" : "↻ Refresh"}
         </button>
       </div>
 
@@ -57,7 +54,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
       <div className="badge-pair">
         <div className="badge-showcase-card">
           <span className="eyebrow" style={{ fontSize: 9 }}>
-            Round #{round.round_id} Badge
+            Round #{round.round_id}
           </span>
           {currentBadge ? (
             <>
@@ -72,8 +69,8 @@ export const VaultView: React.FC<VaultViewProps> = ({
               </div>
             </>
           ) : (
-            <div className="empty-state" style={{ padding: "26px 4px" }}>
-              Claim your free Sovereign ticket to unlock
+            <div className="empty-state" style={{ padding: "24px 4px" }}>
+              No badge yet
             </div>
           )}
         </div>
@@ -95,45 +92,35 @@ export const VaultView: React.FC<VaultViewProps> = ({
               </div>
             </>
           ) : (
-            <div className="empty-state" style={{ padding: "26px 4px" }}>
-              50 collector medallions to unlock
+            <div className="empty-state" style={{ padding: "24px 4px" }}>
+              0 / 50 unlocked
             </div>
           )}
         </div>
       </div>
 
       <button type="button" className="ghost-cta" onClick={onOpenAllBadges}>
-        Explore All 50 Animal Badges ({effectiveHighest}/50)
+        All 50 Badges ({effectiveHighest}/50)
       </button>
 
       {/* Active Round Stubs */}
       <section className="salon-card salon-card--gold">
         <div className="card-header">
-          <span className="card-title">Round #{round.round_id} Stubs</span>
+          <span className="card-title">Round #{round.round_id} Tickets</span>
           <span className="card-subtitle">
-            {wallet
-              ? wallet.fvk || wallet.ivk
-                ? "FVK Trial-Decrypted"
-                : "Viewing Key Needed"
-              : "Not Connected"}
+            {myTickets.length > 0 ? `${myTickets.length} held` : ""}
           </span>
         </div>
 
         {!wallet ? (
           <div className="empty-state">
-            <p style={{ margin: "0 0 12px" }}>
-              Connect Earth Wallet with your read-only viewing key to decrypt your anonymous
-              tickets directly from the chain.
-            </p>
             <button type="button" className="gold-cta" style={{ marginTop: 0 }} onClick={onConnect}>
               Connect Earth Wallet
             </button>
           </div>
         ) : myTickets.length === 0 ? (
           <div className="empty-state">
-            {isScanningTickets
-              ? "Decrypting encrypted round tickets locally with your viewing key…"
-              : `No tickets found for Round #${round.round_id} yet.`}
+            {isScanningTickets ? "Scanning tickets…" : "No tickets in this round yet."}
           </div>
         ) : (
           <div className="stub-list">
@@ -148,7 +135,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
                       #{t.ticket_index} · {b.name}
                     </div>
                     <div className="ticket-stub-sub">
-                      Stub #{t.ticket_id} · {isFree ? "Free Entry" : `${formatAnml(t.paid_uanml)} ANML`}
+                      {isFree ? "Free" : `${formatAnml(t.paid_uanml)} ANML`}
                     </div>
                   </div>
                   <span className="ticket-stub-badge">{b.roman}</span>
@@ -159,27 +146,21 @@ export const VaultView: React.FC<VaultViewProps> = ({
         )}
       </section>
 
-      {/* Recent Settled Draws */}
-      <section className="salon-card">
-        <div className="card-header">
-          <span className="card-title">Recent Settlements</span>
-          <span className="card-subtitle">drand Quicknet</span>
-        </div>
-        {recentDraws.length === 0 ? (
-          <div className="empty-state">
-            Round #{round.round_id} is the first active draw on earth-3.
+      {/* Past Draws (only shown once settled draws exist) */}
+      {recentDraws.length > 0 ? (
+        <section className="salon-card">
+          <div className="card-header">
+            <span className="card-title">Past Draws</span>
           </div>
-        ) : (
           <div className="stub-list">
             {recentDraws.map((draw) => (
               <div key={draw.round_id} className="ticket-stub">
                 <div className="ticket-stub-info">
                   <div className="ticket-stub-title">
-                    Round #{draw.round_id} · {draw.jackpot_won ? "Jackpot Won" : "Rolled Over"}
+                    Round #{draw.round_id} · {draw.jackpot_won ? "Won" : "Rolled"}
                   </div>
                   <div className="ticket-stub-sub">
-                    {draw.total_tickets} tickets · {draw.unique_humans} humans · drand #
-                    {draw.target_drand_round}
+                    {draw.total_tickets} tix · {draw.unique_humans} players
                   </div>
                 </div>
                 <span className="ticket-stub-badge">
@@ -188,8 +169,8 @@ export const VaultView: React.FC<VaultViewProps> = ({
               </div>
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      ) : null}
     </>
   );
 };
