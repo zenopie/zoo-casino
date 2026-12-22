@@ -7,11 +7,10 @@ import UIKit
 /// - `connect?scope=fvk`: requests read-only handle, shielded address, initial balances,
 ///   and the user's Orchard-grade Full Viewing Key (`erthfvk1...`) for direct zero-app-switch
 ///   balance scanning via `EarthViewScanner`.
-/// - `execute_contract_private`: executes `PrivateEnterRound` 100% anonymously via
-///   `MsgExecuteContractPrivate` + generalized `VerifyMembership` (`AppScope` / `AppSignal`),
-///   with shielded ANML deposit (or `amount=0` for free Ticket #1) and a locally encrypted
-///   value-blind v2 payout note. Zero handle or passport identity is ever revealed on chain.
-/// - `execute_contract`: executes permissionless public contract calls (`SettleRound`, `SweepCaretaker`).
+/// - `execute_contract_private`: executes `PrivateEnterRound`, `SweepCaretaker`, and
+///   `SettleRound` anonymously via `MsgExecuteContractPrivate` (paying gas from shielded ERTH,
+///   never requiring transparent ERTH). `PrivateEnterRound` attaches generalized
+///   `VerifyMembership` (`AppScope` / `AppSignal`) proofs and a blind v2 payout note.
 /// - `vote_caretaker`: jumps straight to Earth Wallet's Caretaker Fund allocation screen.
 @MainActor
 final class EarthWalletConnector {
@@ -151,12 +150,15 @@ final class EarthWalletConnector {
         let nonce = UUID().uuidString.prefix(12).lowercased()
         pendingStateNonce = nonce
         let msg = "{\"sweep_caretaker\":{}}"
-        return buildURL(action: "execute_contract", params: [
+        return buildURL(action: "execute_contract_private", params: [
             "app": Self.appName,
             "callback": Self.callbackURL,
             "state": nonce,
             "contract": contract,
             "title": "Claim Caretaker Rewards",
+            "denom": "uanml",
+            "amount": "0",
+            "wasm_gas_limit": "1500000",
             "msg": msg,
         ])
     }
@@ -165,12 +167,15 @@ final class EarthWalletConnector {
         let nonce = UUID().uuidString.prefix(12).lowercased()
         pendingStateNonce = nonce
         let msg = "{\"settle_round\":{\"drand_round\":\(drandRound),\"signature_hex\":\"\(signatureHex)\"}}"
-        return buildURL(action: "execute_contract", params: [
+        return buildURL(action: "execute_contract_private", params: [
             "app": Self.appName,
             "callback": Self.callbackURL,
             "state": nonce,
             "contract": contract,
             "title": "Settle Lottery Round #\(roundID)",
+            "denom": "uanml",
+            "amount": "0",
+            "wasm_gas_limit": "3000000",
             "msg": msg,
         ])
     }
