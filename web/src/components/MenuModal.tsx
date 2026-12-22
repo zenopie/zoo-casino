@@ -93,7 +93,10 @@ export const MenuModal: React.FC<MenuModalProps> = ({
             {wallet ? (
               <div className="menu-bal-row">
                 <div className="menu-bal-box">
-                  <div className="menu-bal-val">{formatAnml(wallet.shieldedAnmlUanml)}</div>
+                  <div className="menu-bal-val menu-bal-val--icon">
+                    <img src="/anml-logo.png" alt="ANML" className="menu-anml-icon" />
+                    <span>{formatAnml(wallet.shieldedAnmlUanml)}</span>
+                  </div>
                   <div className="menu-bal-unit">ANML</div>
                 </div>
                 <div className="menu-bal-sep" />

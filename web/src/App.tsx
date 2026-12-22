@@ -326,16 +326,12 @@ export const App: React.FC = () => {
         >
           {wallet ? (
             <>
-              <span className="balance-chip-dot" />
+              <img src="/anml-logo.png" alt="ANML" className="balance-chip-icon" />
               <span className="balance-chip-val">{formatAnml(wallet.shieldedAnmlUanml)}</span>
-              <span className="balance-chip-unit">ANML</span>
-              <svg className="balance-chip-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M6 9l6 6 6-6" />
-              </svg>
             </>
           ) : (
             <>
-              <span className="balance-chip-dot balance-chip-dot--idle" />
+              <img src="/anml-logo.png" alt="" className="balance-chip-icon balance-chip-icon--idle" />
               <span className="balance-chip-connect">Connect</span>
             </>
           )}
