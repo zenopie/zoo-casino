@@ -32,6 +32,7 @@ interface SalonViewProps {
   onBuyTickets: (tiers: EscalatorTier[], totalUanml: bigint) => void;
   onSettleRound: () => void;
   onOpenAllBadges: () => void;
+  onOpenMenu: () => void;
 }
 
 export const SalonView: React.FC<SalonViewProps> = ({
@@ -52,6 +53,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
   onBuyTickets,
   onSettleRound,
   onOpenAllBadges,
+  onOpenMenu,
 }) => {
   const ownedCount = myTickets.length;
   const nextTicketIndex = Math.min(TOTAL_BADGES, ownedCount + 1);
@@ -187,10 +189,14 @@ export const SalonView: React.FC<SalonViewProps> = ({
               </div>
             </div>
 
-            <div style={{ textAlign: "right" }}>
-              <div className="baize-footer-kicker">CARETAKER</div>
+            <button
+              type="button"
+              className="baize-caretaker-btn"
+              onClick={onOpenMenu}
+            >
+              <div className="baize-footer-kicker">CARETAKER ›</div>
               <div className="baize-caretaker">{caretakerRateLabel}</div>
-            </div>
+            </button>
           </div>
         </div>
       </section>

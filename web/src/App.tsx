@@ -320,18 +320,23 @@ export const App: React.FC = () => {
 
         <button
           type="button"
-          className={`wallet-pill ${wallet ? "wallet-pill--connected" : ""}`}
+          className={`balance-chip ${wallet ? "balance-chip--connected" : ""}`}
           onClick={() => (wallet ? setShowMenu(true) : void handleConnect())}
+          aria-label={wallet ? "Open wallet and menu" : "Connect Earth Wallet"}
         >
           {wallet ? (
             <>
-              <span className="wallet-dot" />
-              <span className="wallet-pill-bal">{formatAnml(wallet.shieldedAnmlUanml)} ANML</span>
+              <span className="balance-chip-dot" />
+              <span className="balance-chip-val">{formatAnml(wallet.shieldedAnmlUanml)}</span>
+              <span className="balance-chip-unit">ANML</span>
+              <svg className="balance-chip-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
             </>
           ) : (
             <>
-              <span className="wallet-dot wallet-dot--idle" />
-              <span>Connect</span>
+              <span className="balance-chip-dot balance-chip-dot--idle" />
+              <span className="balance-chip-connect">Connect</span>
             </>
           )}
         </button>
@@ -372,6 +377,7 @@ export const App: React.FC = () => {
             onBuyTickets={(tiers, total) => void handleBuyTickets(tiers, total)}
             onSettleRound={() => void handleSettleRound()}
             onOpenAllBadges={() => setShowAllBadges(true)}
+            onOpenMenu={() => setShowMenu(true)}
           />
         ) : (
           <VaultView
@@ -388,52 +394,39 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Bottom Tab Bar: Lottery · Vault · Menu */}
-      <nav className="bottom-nav" aria-label="Navigation">
+      {/* Bottom Tab Bar: Lottery · Vault (clean 2-tab bar matching iOS) */}
+      <nav className="bottom-nav bottom-nav--two" aria-label="Navigation">
         <button
           type="button"
-          className={`nav-item ${tab === "lottery" && !showMenu ? "nav-item--active" : ""}`}
+          className={`nav-item ${tab === "lottery" ? "nav-item--active" : ""}`}
           onClick={() => {
             setShowMenu(false);
             setTab("lottery");
           }}
         >
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
             <path d="M13 5v2" />
             <path d="M13 17v2" />
             <path d="M13 11v2" />
           </svg>
-          <span>Lottery</span>
+          <span>LOTTERY</span>
         </button>
 
         <button
           type="button"
-          className={`nav-item ${tab === "vault" && !showMenu ? "nav-item--active" : ""}`}
+          className={`nav-item ${tab === "vault" ? "nav-item--active" : ""}`}
           onClick={() => {
             setShowMenu(false);
             setTab("vault");
           }}
         >
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 2L3 7v6c0 5 3.8 9.2 9 10 5.2-.8 9-5 9-10V7l-9-5z" />
             <circle cx="12" cy="12" r="2.5" />
           </svg>
-          <span>Vault</span>
+          <span>VAULT</span>
           {myTickets.length > 0 ? <span className="nav-badge">{myTickets.length}</span> : null}
-        </button>
-
-        <button
-          type="button"
-          className={`nav-item ${showMenu ? "nav-item--active" : ""}`}
-          onClick={() => setShowMenu(true)}
-        >
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="4" y1="7" x2="20" y2="7" />
-            <line x1="4" y1="12" x2="20" y2="12" />
-            <line x1="4" y1="17" x2="20" y2="17" />
-          </svg>
-          <span>Menu</span>
         </button>
       </nav>
 
