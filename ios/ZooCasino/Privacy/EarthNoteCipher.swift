@@ -138,6 +138,32 @@ enum EarthNoteCipher {
         return EarthOpenedNote(denom: denoms.resolve(asset), value: value, rho: rho, rcm: rcm, memo: memo)
     }
 
+    /// Trial-decrypts a blind v2 payout ciphertext (177B) stored on a Zoo Casino
+    /// ticket using the user's FVK `ek` and verifies `payoutPC == Poseidon2(TAG_PC, ownerPK, rho, rcm)`.
+    /// Returns `true` iff this anonymous ticket's payout belongs to `ownerPK`.
+    static func matchesPayoutNote(
+        payoutPC: Data,
+        payoutCiphertext: Data,
+        ek: Curve25519.KeyAgreement.PrivateKey,
+        ownerPK: EarthFr
+    ) -> Bool {
+        guard payoutPC.count == 32, payoutCiphertext.count == v2CiphertextBytes else { return false }
+        let c = Data(payoutCiphertext)
+        let epk = c.prefix(32)
+        guard let key = try? deriveKey(esk: ek, peer: epk, salt: v2Salt, info: epk),
+              let pt = try? openBox(c.suffix(from: 32), key: key),
+              pt.count == v2PlaintextBytes else {
+            return false
+        }
+        let p = [UInt8](pt)
+        guard p[0] == v2BlindVersion,
+              let rho = try? EarthFr(bytes: Data(p[1 ..< 33])),
+              let rcm = try? EarthFr(bytes: Data(p[33 ..< 65])) else {
+            return false
+        }
+        return EarthPrivacyHash.pc(ownerPK: ownerPK, rho: rho, rcm: rcm).bytes == payoutPC
+    }
+
     /// Trial-decrypts a v2 value-blind (177-byte) ciphertext using `ek` and verifies `cm` against `(denom, value)`.
     static func tryDecryptBlindV2(
         _ ct: Data,

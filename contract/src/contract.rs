@@ -6,6 +6,7 @@ use cosmwasm_std::{
     from_json, to_json_binary, Binary, Coin, CosmosMsg, Deps, DepsMut, Env, MessageInfo, Order,
     Reply, Response, StdError, StdResult, SubMsg, SubMsgResult, Uint128, Uint256,
 };
+use cw_storage_plus::Bound;
 
 use crate::drand::{derive_uniform_u64, target_drand_round, verify_quicknet_signature};
 use crate::earth::{
@@ -16,9 +17,9 @@ use crate::earth::{
 };
 use crate::error::ContractError;
 use crate::msg::{
-    ConfigResponse, ExecuteMsg, HumanTicketsResponse, InstantiateMsg, LedgerStatsResponse,
-    MigrateMsg, PrivateTicketEntry, QueryMsg, RecentDrawsResponse, RoundResponse,
-    TicketQuoteResponse, TicketView, WinnerRecord,
+    ConfigResponse, EncryptedTicketView, ExecuteMsg, HumanTicketsResponse, InstantiateMsg,
+    LedgerStatsResponse, MigrateMsg, PrivateTicketEntry, QueryMsg, RecentDrawsResponse,
+    RoundResponse, RoundTicketsResponse, TicketQuoteResponse, TicketView, WinnerRecord,
 };
 use crate::poseidon2::{compute_payout_pc, fr_from_be_bytes_canonical};
 use crate::state::{
@@ -1050,6 +1051,11 @@ pub fn query(deps: Deps<EarthCustomQuery>, env: Env, msg: QueryMsg) -> StdResult
         QueryMsg::HumanTickets { handle, round_id } => {
             to_json_binary(&query_human_tickets(deps, &handle, round_id)?)
         }
+        QueryMsg::RoundTickets {
+            round_id,
+            start_after,
+            limit,
+        } => to_json_binary(&query_round_tickets(deps, round_id, start_after, limit)?),
         QueryMsg::LedgerStats {} => to_json_binary(&query_ledger_stats(deps, &env)?),
         QueryMsg::RecentDraws { limit } => {
             let lim = limit.unwrap_or(10).min(50) as usize;
@@ -1124,6 +1130,41 @@ fn query_ticket_quote(
         total_price_uanml: total_price,
         burn_anml_uanml: total_burn,
         max_tickets_per_human: config.max_tickets_per_human,
+    })
+}
+
+fn query_round_tickets(
+    deps: Deps<EarthCustomQuery>,
+    round_id: Option<u64>,
+    start_after: Option<u64>,
+    limit: Option<u32>,
+) -> StdResult<RoundTicketsResponse> {
+    let rid = match round_id {
+        Some(id) => id,
+        None => CURRENT_ROUND_ID.load(deps.storage)?,
+    };
+    let lim = limit.unwrap_or(100).clamp(1, 200) as usize;
+    let start = start_after.map(Bound::exclusive);
+    let tickets: Vec<EncryptedTicketView> = TICKETS
+        .prefix(rid)
+        .range(deps.storage, start, None, Order::Ascending)
+        .take(lim)
+        .filter_map(|item| {
+            item.ok().map(|(_, t)| EncryptedTicketView {
+                ticket_id: t.ticket_id,
+                ticket_index: t.ticket_index,
+                anml_multiple_bps: t.anml_multiple_bps,
+                paid_uanml: t.paid_uanml,
+                burned_anml_uanml: t.burned_anml_uanml,
+                entered_at: t.entered_at,
+                payout_pc: Binary::from(t.payout_pc),
+                payout_ciphertext: Binary::from(t.payout_ciphertext),
+            })
+        })
+        .collect();
+    Ok(RoundTicketsResponse {
+        round_id: rid,
+        tickets,
     })
 }
 

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import SwiftUI
@@ -37,10 +38,18 @@ final class CasinoStore {
     let connector = EarthWalletConnector()
     private let fvkScanner = EarthViewScanner()
 
-    private struct PendingLotteryEntry {
+    private struct PendingTierRecord: Codable {
+        let ticketIndex: Int
+        let anmlMultipleBps: UInt64
+        let priceUanml: UInt64
+        let burnUanml: UInt64
+    }
+
+    private struct PendingLotteryEntry: Codable {
         let roundID: UInt64
-        let tiers: [EscalatorTier]
-        let firstTier: EscalatorTier
+        let tiers: [PendingTierRecord]
+        let firstTicketIndex: Int
+        let firstAnmlMultipleBps: UInt64
         let quantity: Int
         let totalPaidUanml: UInt64
         let totalBurnUanml: UInt64
@@ -49,6 +58,7 @@ final class CasinoStore {
 
     private var pendingLotteryEntry: PendingLotteryEntry?
     private static let privateTicketsStorageKey = "zoo.casino.private.tickets.v1"
+    private static let pendingEntryStorageKey = "zoo.casino.pending.entry.v1"
 
     struct AcquiredTicketEvent: Identifiable, Equatable {
         let id = UUID()
@@ -66,6 +76,7 @@ final class CasinoStore {
 
     init() {
         isPreviewMode = !config.isLiveContractConfigured
+        pendingLotteryEntry = Self.loadPendingEntry()
         startClock()
     }
 
@@ -301,6 +312,26 @@ final class CasinoStore {
                     mergedByIndex[ticket.ticket_index] = ticket
                 }
             }
+            // Trustless FVK trial-decryption scan of all encrypted tickets in this round:
+            // recovers anonymous tickets even across app kills, reinstalls, or multi-device use.
+            if let rawFvk = EarthViewKeychain.load(),
+               let fvk = try? EarthFullViewingKey.decode(rawFvk),
+               let ekPriv = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: fvk.ek),
+               round.total_tickets > 0 {
+                let discovered = await scanOwnedRoundTickets(
+                    client: client,
+                    contract: contract,
+                    roundID: round.round_id,
+                    ek: ekPriv,
+                    ownerPK: fvk.ownerPK
+                )
+                if !discovered.isEmpty {
+                    for ticket in discovered {
+                        mergedByIndex[ticket.ticket_index] = ticket
+                    }
+                    appendPrivateTickets(roundID: round.round_id, tickets: discovered)
+                }
+            }
             myTickets = mergedByIndex.values.sorted { $0.ticket_index < $1.ticket_index }
             if let maxIdx = myTickets.map({ Int($0.ticket_index) }).max() {
                 recordHighestBadgeTier(maxIdx)
@@ -359,11 +390,73 @@ final class CasinoStore {
         WalletSession.clear()
         EarthViewKeychain.delete()
         clearPrivateTickets()
+        clearPendingEntry()
         Task { await fvkScanner.clearCache() }
         myTickets = []
-        pendingLotteryEntry = nil
         lastScanError = nil
         previewTierIndex = 1
+    }
+
+    private func setPendingEntry(_ entry: PendingLotteryEntry?) {
+        pendingLotteryEntry = entry
+        if let entry, let data = try? JSONEncoder().encode(entry) {
+            UserDefaults.standard.set(data, forKey: Self.pendingEntryStorageKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.pendingEntryStorageKey)
+        }
+    }
+
+    private func clearPendingEntry() {
+        setPendingEntry(nil)
+    }
+
+    private static func loadPendingEntry() -> PendingLotteryEntry? {
+        guard let data = UserDefaults.standard.data(forKey: pendingEntryStorageKey) else { return nil }
+        return try? JSONDecoder().decode(PendingLotteryEntry.self, from: data)
+    }
+
+    /// Paginates `round_tickets` on-chain and trial-decrypts each ticket's blind v2
+    /// `payout_ciphertext` locally with the user's FVK (`ek`, `ownerPK`).
+    private func scanOwnedRoundTickets(
+        client: EarthLCDClient,
+        contract: String,
+        roundID: UInt64,
+        ek: Curve25519.KeyAgreement.PrivateKey,
+        ownerPK: EarthFr
+    ) async -> [TicketRecord] {
+        var found: [TicketRecord] = []
+        var startAfter: UInt64? = nil
+        let pageLimit: UInt32 = 200
+        for _ in 0 ..< 50 {
+            var q: [String: Any] = ["round_id": roundID, "limit": pageLimit]
+            if let startAfter { q["start_after"] = startAfter }
+            guard let page = try? await client.smartQuery(
+                contract: contract,
+                queryObject: ["round_tickets": q],
+                as: RoundTicketsPayload.self
+            ) else {
+                break
+            }
+            for t in page.tickets {
+                guard let pc = Data(base64Encoded: t.payout_pc),
+                      let ct = Data(base64Encoded: t.payout_ciphertext) else {
+                    continue
+                }
+                if EarthNoteCipher.matchesPayoutNote(
+                    payoutPC: pc,
+                    payoutCiphertext: ct,
+                    ek: ek,
+                    ownerPK: ownerPK
+                ) {
+                    found.append(t.asTicketRecord)
+                }
+            }
+            if page.tickets.count < Int(pageLimit) {
+                break
+            }
+            startAfter = page.tickets.last?.ticket_id
+        }
+        return found
     }
 
     private func loadPrivateTickets(roundID: UInt64) -> [TicketRecord] {
@@ -453,17 +546,25 @@ final class CasinoStore {
                     recipientOwnerPK: recipient.ownerPK,
                     recipientEkPub: recipient.ekPub
                 )
-                pendingLotteryEntry = PendingLotteryEntry(
+                setPendingEntry(PendingLotteryEntry(
                     roundID: currentRound.round_id,
-                    tiers: tiers,
-                    firstTier: firstTier,
+                    tiers: tiers.map {
+                        PendingTierRecord(
+                            ticketIndex: $0.ticketIndex,
+                            anmlMultipleBps: $0.anmlMultipleBps,
+                            priceUanml: $0.priceUanml,
+                            burnUanml: $0.burnUanml
+                        )
+                    },
+                    firstTicketIndex: firstTier.ticketIndex,
+                    firstAnmlMultipleBps: firstTier.anmlMultipleBps,
                     quantity: qty,
                     totalPaidUanml: totalPaidUanml,
                     totalBurnUanml: totalBurnUanml,
                     baseTicketID: currentRound.total_tickets
-                )
+                ))
                 if !connector.open(url) {
-                    pendingLotteryEntry = nil
+                    clearPendingEntry()
                     bannerMessage = "Install Earth Wallet to enter the round."
                 }
             } catch {
@@ -564,6 +665,7 @@ final class CasinoStore {
 
     func claimPendingCaretakerRewards() {
         if !isPreviewMode, config.isLiveContractConfigured, wallet?.isSandboxDemo != true {
+            clearPendingEntry()
             let url = connector.makeSweepCaretakerURL(contract: config.contractAddress)
             if connector.isEarthWalletInstalled {
                 connector.open(url)
@@ -643,6 +745,7 @@ final class CasinoStore {
         do {
             let sig = try await client.fetchDrandQuicknetSignature(round: currentRound.target_drand_round)
             if !isPreviewMode, config.isLiveContractConfigured, wallet?.isSandboxDemo != true {
+                clearPendingEntry()
                 let url = connector.makeSettleLotteryURL(
                     contract: config.contractAddress,
                     roundID: currentRound.round_id,
@@ -682,8 +785,8 @@ final class CasinoStore {
 
         case let .privateContractExecuted(txHash, erth, anml, fvk):
             applyWalletUpdate(shieldedErth: erth, shieldedAnml: anml, fvk: fvk)
-            if let pending = pendingLotteryEntry {
-                pendingLotteryEntry = nil
+            if let pending = pendingLotteryEntry ?? Self.loadPendingEntry() {
+                clearPendingEntry()
                 let now = UInt64(Date().timeIntervalSince1970)
                 let newRecords = pending.tiers.enumerated().map { offset, tier in
                     TicketRecord(
@@ -701,13 +804,13 @@ final class CasinoStore {
                 for t in newRecords { byIdx[t.ticket_index] = t }
                 myTickets = byIdx.values.sorted { $0.ticket_index < $1.ticket_index }
 
-                recordHighestBadgeTier(pending.firstTier.ticketIndex + max(0, pending.quantity - 1))
+                recordHighestBadgeTier(pending.firstTicketIndex + max(0, pending.quantity - 1))
                 previewTierIndex = nextTicketIndex
                 acquiredReveal = AcquiredTicketEvent(
                     roundID: pending.roundID,
-                    ticketIndex: pending.firstTier.ticketIndex,
+                    ticketIndex: pending.firstTicketIndex,
                     ticketCount: pending.quantity,
-                    anmlMultipleBps: pending.firstTier.anmlMultipleBps,
+                    anmlMultipleBps: pending.firstAnmlMultipleBps,
                     paidUanml: pending.totalPaidUanml,
                     burnedUanml: pending.totalBurnUanml,
                     txHash: txHash,
@@ -725,11 +828,11 @@ final class CasinoStore {
             Task { await refresh() }
 
         case .cancelled:
-            pendingLotteryEntry = nil
+            clearPendingEntry()
             bannerMessage = "Cancelled in Earth Wallet."
 
         case let .error(message):
-            pendingLotteryEntry = nil
+            clearPendingEntry()
             bannerMessage = message
         }
     }

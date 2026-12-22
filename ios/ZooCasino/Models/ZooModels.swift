@@ -130,6 +130,33 @@ struct HumanTicketsPayload: Codable, Equatable {
     let tickets: [TicketRecord]
 }
 
+struct EncryptedTicketRecord: Codable, Equatable {
+    let ticket_id: UInt64
+    let ticket_index: UInt32
+    let anml_multiple_bps: UInt64
+    let paid_uanml: String
+    let burned_anml_uanml: String
+    let entered_at: UInt64
+    let payout_pc: String
+    let payout_ciphertext: String
+
+    var asTicketRecord: TicketRecord {
+        TicketRecord(
+            ticket_id: ticket_id,
+            ticket_index: ticket_index,
+            anml_multiple_bps: anml_multiple_bps,
+            paid_uanml: paid_uanml,
+            burned_anml_uanml: burned_anml_uanml,
+            entered_at: entered_at
+        )
+    }
+}
+
+struct RoundTicketsPayload: Codable, Equatable {
+    let round_id: UInt64
+    let tickets: [EncryptedTicketRecord]
+}
+
 struct LedgerStatsPayload: Codable, Equatable {
     let current_round_id: UInt64
     let total_erth_burned_uerth: String

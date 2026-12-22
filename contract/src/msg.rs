@@ -120,6 +120,16 @@ pub enum QueryMsg {
         round_id: Option<u64>,
     },
 
+    /// Paginated encrypted tickets for a round so clients holding an Orchard Full
+    /// Viewing Key (`erthfvk1...`) can trial-decrypt their own anonymous tickets
+    /// locally with zero privacy leakage to the chain.
+    #[returns(RoundTicketsResponse)]
+    RoundTickets {
+        round_id: Option<u64>,
+        start_after: Option<u64>,
+        limit: Option<u32>,
+    },
+
     #[returns(LedgerStatsResponse)]
     LedgerStats {},
 
@@ -204,6 +214,24 @@ pub struct HumanTicketsResponse {
     pub round_id: u64,
     pub handle: String,
     pub tickets: Vec<TicketView>,
+}
+
+#[cw_serde]
+pub struct EncryptedTicketView {
+    pub ticket_id: u64,
+    pub ticket_index: u32,
+    pub anml_multiple_bps: u64,
+    pub paid_uanml: Uint128,
+    pub burned_anml_uanml: Uint128,
+    pub entered_at: u64,
+    pub payout_pc: Binary,
+    pub payout_ciphertext: Binary,
+}
+
+#[cw_serde]
+pub struct RoundTicketsResponse {
+    pub round_id: u64,
+    pub tickets: Vec<EncryptedTicketView>,
 }
 
 #[cw_serde]
