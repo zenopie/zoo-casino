@@ -69,6 +69,24 @@ pub enum ExecuteMsg {
         payout_ciphertext: Binary,
     },
 
+    /// 100% private ZK batch entry using ONE single UltraHonk membership proof for
+    /// `quantity` (1..=50) consecutive tickets under a round-scoped anonymous pseudonym
+    /// (`app_scope = "zoo:round:<round_id>"`). Fits 1..=50 tickets in ~20 KB / ~3.5M gas.
+    PrivateEnterRoundBatch {
+        /// Starting ticket tier index (1 = FREE, 2 = 1 ANML, 3 = 2 ANML, ...).
+        start_ticket_index: u32,
+        /// Number of consecutive tickets to acquire in this batch (1..=max_tickets_per_human).
+        quantity: u32,
+        /// 32-byte identity tree anchor root.
+        root: Binary,
+        /// 32-byte round-scoped anonymous pseudonym nullifier for `zoo:round:<round_id>`.
+        nullifier: Binary,
+        /// Single UltraHonk membership proof bound to `(round_id, start_ticket_index, quantity, payout_pc, payout_ciphertext)`.
+        proof: Binary,
+        payout_pc: Binary,
+        payout_ciphertext: Binary,
+    },
+
     /// Permissionlessly claim accrued Caretaker ERTH and swap it into the ANML jackpot.
     SweepCaretaker {},
 

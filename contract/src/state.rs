@@ -73,4 +73,7 @@ pub const TICKETS: Map<(u64, u64), Ticket> = Map::new("tickets");
 pub const HUMAN_TICKETS: Map<(u64, &str), Vec<u64>> = Map::new("human_tickets");
 pub const USED_PCS: Map<&[u8], bool> = Map::new("used_pcs");
 pub const USED_APP_NULLIFIERS: Map<(u64, &[u8]), bool> = Map::new("used_app_nullifiers");
+/// Highest ticket tier already acquired by a round-scoped anonymous pseudonym
+/// (`app_scope = "zoo:round:<round_id>"`) in `round_id`, enabling 1-proof batch purchases (1..=50).
+pub const ROUND_PSEUDONYM_COUNT: Map<(u64, &[u8]), u32> = Map::new("round_pseudonym_count");
 pub const STATS: Item<LedgerStats> = Item::new("stats");

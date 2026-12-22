@@ -24,7 +24,7 @@ use crate::msg::{
 use crate::poseidon2::{compute_payout_pc, fr_from_be_bytes_canonical};
 use crate::state::{
     Config, LedgerStats, RoundState, Ticket, CONFIG, CURRENT_ROUND_ID, HUMAN_TICKETS, ROUNDS,
-    STATS, TICKETS, USED_APP_NULLIFIERS, USED_PCS,
+    ROUND_PSEUDONYM_COUNT, STATS, TICKETS, USED_APP_NULLIFIERS, USED_PCS,
 };
 
 const DEFAULT_BASE_PRICE_UANML: u128 = 1_000_000; // 1.000000 ANML
@@ -208,6 +208,25 @@ pub fn execute(
             payout_pc,
             payout_ciphertext,
         } => execute_private_enter_round(deps, env, entries, payout_pc, payout_ciphertext),
+        ExecuteMsg::PrivateEnterRoundBatch {
+            start_ticket_index,
+            quantity,
+            root,
+            nullifier,
+            proof,
+            payout_pc,
+            payout_ciphertext,
+        } => execute_private_enter_round_batch(
+            deps,
+            env,
+            start_ticket_index,
+            quantity,
+            root,
+            nullifier,
+            proof,
+            payout_pc,
+            payout_ciphertext,
+        ),
         ExecuteMsg::SweepCaretaker {} => execute_sweep_caretaker(deps, env),
         ExecuteMsg::SettleRound {
             drand_round,
@@ -685,6 +704,221 @@ fn execute_private_enter_round(
         .add_attribute("action", "private_enter_round")
         .add_attribute("round_id", round_id.to_string())
         .add_attribute("first_ticket_id", first_ticket_id.to_string())
+        .add_attribute("quantity", quantity.to_string())
+        .add_attribute("paid_uanml", total_expected_anml.to_string())
+        .add_attribute("burn_swap_uanml", total_burn_anml.to_string());
+
+    if !total_burn_anml.is_zero() {
+        resp = resp.add_submessage(SubMsg::reply_on_success(
+            msg_swap_vault(
+                config.anml_denom,
+                total_burn_anml.u128(),
+                config.erth_denom,
+                1,
+                true,
+            ),
+            REPLY_BURN_SWAP,
+        ));
+    }
+
+    Ok(resp)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_private_enter_round_batch(
+    deps: DepsMut<EarthCustomQuery>,
+    env: Env,
+    start_ticket_index: u32,
+    quantity: u32,
+    root: Binary,
+    nullifier: Binary,
+    proof: Binary,
+    payout_pc: Binary,
+    payout_ciphertext: Binary,
+) -> Result<Response<EarthCustomMsg>, ContractError> {
+    let config = CONFIG.load(deps.storage)?;
+    let round_id = CURRENT_ROUND_ID.load(deps.storage)?;
+    let mut round = ROUNDS.load(deps.storage, round_id)?;
+    let mut stats = STATS.load(deps.storage)?;
+
+    let now = env.block.time.seconds();
+    if round.settled || now >= round.ends_at {
+        return Err(ContractError::RoundNotOpen { round_id });
+    }
+    if quantity == 0 || quantity > config.max_tickets_per_human {
+        return Err(ContractError::InvalidQuantity {
+            quantity,
+            max: config.max_tickets_per_human,
+        });
+    }
+    if start_ticket_index == 0 {
+        return Err(ContractError::MaxTicketsReached {
+            max: config.max_tickets_per_human,
+        });
+    }
+    let end_ticket_index = start_ticket_index
+        .checked_add(quantity)
+        .and_then(|v| v.checked_sub(1))
+        .ok_or(ContractError::MaxTicketsReached {
+            max: config.max_tickets_per_human,
+        })?;
+    if end_ticket_index > config.max_tickets_per_human {
+        return Err(ContractError::MaxTicketsReached {
+            max: config.max_tickets_per_human,
+        });
+    }
+    if payout_pc.len() != 32 || fr_from_be_bytes_canonical(payout_pc.as_slice()).is_none() {
+        return Err(ContractError::InvalidFieldElement {
+            field: "payout_pc".to_string(),
+        });
+    }
+    if payout_ciphertext.len() != 177 {
+        return Err(ContractError::InvalidCiphertextLength {
+            got: payout_ciphertext.len(),
+        });
+    }
+    if USED_PCS.has(deps.storage, payout_pc.as_slice()) {
+        return Err(ContractError::DuplicatePayoutCommitment {});
+    }
+
+    let prev_count = ROUND_PSEUDONYM_COUNT
+        .may_load(deps.storage, (round_id, nullifier.as_slice()))?
+        .unwrap_or(0);
+    if prev_count > 0 && start_ticket_index != prev_count + 1 {
+        return Err(ContractError::DuplicateTicketIndex {
+            ticket_index: start_ticket_index,
+        });
+    }
+
+    // Matches chain `personhoodtypes.NoBound = (1 << 63) - 1` (`0x7fffffffffffffff`).
+    const NO_BOUND: u64 = i64::MAX as u64;
+    let max_predecessor = if round.started_at >= 86_400 {
+        round.started_at - 86_400
+    } else {
+        NO_BOUND
+    };
+
+    // ONE single UltraHonk proof for the entire batch (1..=50 tickets) under
+    // the round-scoped anonymous pseudonym `zoo:round:<round_id>`.
+    let app_scope = format!("zoo:round:{round_id}").into_bytes();
+    let mut signal = Vec::with_capacity(16 + 32 + 177);
+    signal.extend_from_slice(&round_id.to_be_bytes());
+    signal.extend_from_slice(&start_ticket_index.to_be_bytes());
+    signal.extend_from_slice(&quantity.to_be_bytes());
+    signal.extend_from_slice(payout_pc.as_slice());
+    signal.extend_from_slice(payout_ciphertext.as_slice());
+
+    let verified = verify_app_membership(
+        deps.as_ref(),
+        app_scope,
+        signal,
+        root,
+        nullifier.clone(),
+        proof,
+        NO_BOUND,
+        max_predecessor,
+    )
+    .map_err(|e| ContractError::InvalidMembershipProof {
+        reason: e.to_string(),
+    })?;
+    if !verified.valid {
+        return Err(ContractError::InvalidMembershipProof {
+            reason: "verifier returned valid=false".to_string(),
+        });
+    }
+
+    let mut total_expected_anml = Uint128::zero();
+    let mut total_burn_anml = Uint128::zero();
+    let mut tiers: Vec<(u32, u64, Uint128, Uint128)> = Vec::with_capacity(quantity as usize);
+
+    for ticket_index in start_ticket_index..=end_ticket_index {
+        let (mult_bps, price) = lottery_ticket_price(
+            round.base_price_uanml,
+            ticket_index,
+            config.max_tickets_per_human,
+        )?;
+        let burn_bps = if ticket_index <= 1 {
+            0
+        } else if ticket_index == 2 {
+            config.burn_bps
+        } else {
+            config.extra_ticket_burn_bps
+        };
+        let burn_anml = price.multiply_ratio(burn_bps as u128, BPS_DENOM);
+        total_expected_anml += price;
+        total_burn_anml += burn_anml;
+        tiers.push((ticket_index, mult_bps, price, burn_anml));
+    }
+
+    let incoming_anml = if total_expected_anml.is_zero() {
+        match query_vault_deposit(deps.as_ref()) {
+            Ok(vault_funds) => extract_single_denom_amount(&vault_funds, &config.anml_denom)?,
+            Err(_) => Uint128::zero(),
+        }
+    } else {
+        let vault_funds = query_vault_deposit(deps.as_ref())?;
+        extract_single_denom_amount(&vault_funds, &config.anml_denom)?
+    };
+
+    if incoming_anml != total_expected_anml {
+        return Err(ContractError::InvalidFunds {
+            denom: config.anml_denom,
+            expected: total_expected_anml.u128(),
+            got: incoming_anml.u128(),
+        });
+    }
+
+    let net_pool_anml = total_expected_anml
+        .checked_sub(total_burn_anml)
+        .unwrap_or_default();
+    let to_jackpot = total_expected_anml
+        .multiply_ratio(config.grand_jackpot_bps as u128, BPS_DENOM)
+        .min(net_pool_anml);
+    let to_guaranteed = net_pool_anml.checked_sub(to_jackpot).unwrap_or_default();
+
+    let nullifier_hex = hex::encode(nullifier.as_slice());
+    let first_ticket_id = round.total_tickets;
+    for (ticket_index, mult_bps, price, burn_anml) in tiers {
+        let ticket_id = round.total_tickets;
+        TICKETS.save(
+            deps.storage,
+            (round_id, ticket_id),
+            &Ticket {
+                ticket_id,
+                round_id,
+                handle: "Anonymous".to_string(),
+                owner_nullifier: nullifier_hex.clone(),
+                ticket_index,
+                anml_multiple_bps: mult_bps,
+                paid_uanml: price,
+                burned_anml_uanml: burn_anml,
+                entered_at: now,
+                payout_pc: payout_pc.to_vec(),
+                payout_ciphertext: payout_ciphertext.to_vec(),
+            },
+        )?;
+        if ticket_index == 1 {
+            round.unique_humans += 1;
+        }
+        round.total_tickets += 1;
+    }
+
+    ROUND_PSEUDONYM_COUNT.save(deps.storage, (round_id, nullifier.as_slice()), &end_ticket_index)?;
+    USED_PCS.save(deps.storage, payout_pc.as_slice(), &true)?;
+    round.grand_jackpot_uanml += to_jackpot;
+    round.guaranteed_pool_uanml += to_guaranteed;
+    round.round_burned_anml_uanml += total_burn_anml;
+    ROUNDS.save(deps.storage, round_id, &round)?;
+
+    stats.total_anml_burned_for_erth_uanml += total_burn_anml;
+    stats.total_tickets_sold += quantity as u64;
+    STATS.save(deps.storage, &stats)?;
+
+    let mut resp = Response::new()
+        .add_attribute("action", "private_enter_round_batch")
+        .add_attribute("round_id", round_id.to_string())
+        .add_attribute("first_ticket_id", first_ticket_id.to_string())
+        .add_attribute("start_ticket_index", start_ticket_index.to_string())
         .add_attribute("quantity", quantity.to_string())
         .add_attribute("paid_uanml", total_expected_anml.to_string())
         .add_attribute("burn_swap_uanml", total_burn_anml.to_string());
@@ -1965,5 +2199,103 @@ mod tests {
             from_json(query(deps.as_ref(), env.clone(), QueryMsg::Config {}).unwrap()).unwrap();
         assert_eq!(cfg.base_price_uanml, Uint128::new(2_000_000));
         assert_eq!(cfg.caretaker_option_id, Some(2));
+    }
+
+    #[test]
+    fn private_zk_single_proof_batch_supports_4_plus_tickets_and_blocks_replay() {
+        let mut deps = mock_earth_deps(HashMap::new(), 10, 0);
+        let env = mock_env();
+        let admin = deps.api.addr_make("admin");
+        let anon = deps.api.addr_make("private_caller");
+
+        instantiate(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&admin, &[]),
+            InstantiateMsg {
+                admin: None,
+                erth_denom: None,
+                anml_denom: None,
+                anml_pool_id: Some(1),
+                base_price_uanml: Some(Uint128::new(1_000_000)),
+                round_duration_seconds: Some(604_800),
+                burn_bps: Some(1_000),
+                extra_ticket_burn_bps: Some(1_000),
+                grand_jackpot_bps: Some(7_000),
+                min_jackpot_odds: Some(1_000),
+                max_tickets_per_human: Some(50),
+                caretaker_option_id: Some(2),
+                caretaker_jackpot_bps: Some(8_000),
+                allow_insecure_dev_beacon: Some(true),
+            },
+        )
+        .unwrap();
+
+        let root = Binary::from(vec![0x11u8; 32]);
+        let nullifier = Binary::from(vec![0x22u8; 32]);
+        let proof = Binary::from(vec![0x33u8; 64]);
+        let pc1 = Binary::from(vec![0x01u8; 32]);
+        let ct = Binary::from(vec![0x44u8; 177]);
+
+        // Buy 6 tickets (#1..#6) in ONE tx with ONE proof: 0 + 1 + 2 + 3 + 4 + 5 = 15 ANML
+        deps.querier.vault_deposit = vec![coin(15_000_000, "uanml")];
+        execute(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&anon, &[]),
+            ExecuteMsg::PrivateEnterRoundBatch {
+                start_ticket_index: 1,
+                quantity: 6,
+                root: root.clone(),
+                nullifier: nullifier.clone(),
+                proof: proof.clone(),
+                payout_pc: pc1,
+                payout_ciphertext: ct.clone(),
+            },
+        )
+        .unwrap();
+
+        // Trying to re-buy starting at #2 must fail with DuplicateTicketIndex
+        let pc2 = Binary::from(vec![0x02u8; 32]);
+        deps.querier.vault_deposit = vec![coin(1_000_000, "uanml")];
+        let err = execute(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&anon, &[]),
+            ExecuteMsg::PrivateEnterRoundBatch {
+                start_ticket_index: 2,
+                quantity: 1,
+                root: root.clone(),
+                nullifier: nullifier.clone(),
+                proof: proof.clone(),
+                payout_pc: pc2.clone(),
+                payout_ciphertext: ct.clone(),
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, ContractError::DuplicateTicketIndex { ticket_index: 2 }));
+
+        // Buying the next 4 tickets (#7..#10) with 1 proof succeeds: 6 + 7 + 8 + 9 = 30 ANML
+        deps.querier.vault_deposit = vec![coin(30_000_000, "uanml")];
+        execute(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&anon, &[]),
+            ExecuteMsg::PrivateEnterRoundBatch {
+                start_ticket_index: 7,
+                quantity: 4,
+                root,
+                nullifier,
+                proof,
+                payout_pc: pc2,
+                payout_ciphertext: ct,
+            },
+        )
+        .unwrap();
+
+        let r: RoundResponse =
+            from_json(query(deps.as_ref(), env, QueryMsg::CurrentRound {}).unwrap()).unwrap();
+        assert_eq!(r.total_tickets, 10);
+        assert_eq!(r.unique_humans, 1);
     }
 }

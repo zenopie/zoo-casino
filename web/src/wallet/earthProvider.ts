@@ -180,10 +180,9 @@ export async function disconnectEarthWallet(): Promise<void> {
 }
 
 /**
- * Executes 100% anonymous `PrivateEnterRound` directly via Earth Wallet's native
- * bottom sheet (iOS) or extension approval popup (desktop), using caller-isolated
- * UltraHonk membership proofs (`zoo:round:<round_id>:ticket:<ticket_index>`) and
- * a locally encrypted blind v2 payout note.
+ * Executes 100% anonymous `PrivateEnterRoundBatch` directly via Earth Wallet using
+ * ONE single UltraHonk membership proof for `1..=50` consecutive tickets under a
+ * round-scoped anonymous pseudonym (`zoo:round:<round_id>`) and a blind v2 payout note.
  */
 export async function executePrivateEnterRound(params: {
   wallet: ConnectedWallet;
@@ -213,52 +212,49 @@ export async function executePrivateEnterRound(params: {
     `Zoo Casino R${params.roundId}`,
   );
   const maxPredecessor = params.roundStartedAt >= 86_400 ? params.roundStartedAt - 86_400 : 0;
-  const roundBytes = u64ToBytesBE(params.roundId);
+  const qty = params.tiers.length;
+  const firstTier = params.tiers[0];
+  const startTicketIndex = firstTier.ticketIndex;
 
-  const entries: Array<Record<string, unknown>> = [];
-  const membershipProofs: EarthMembershipProofRequest[] = [];
+  // Single round-scoped pseudonym proof (`zoo:round:<round_id>`) covers 1..=50 tickets.
+  const appScope = new TextEncoder().encode(`zoo:round:${params.roundId}`);
+  const signal = concatBytes(
+    u64ToBytesBE(params.roundId),
+    u32ToBytesBE(startTicketIndex),
+    u32ToBytesBE(qty),
+    payout.pcBytes,
+    payout.ciphertextBytes,
+  );
 
-  params.tiers.forEach((tier, idx) => {
-    entries.push({
-      ticket_index: tier.ticketIndex,
-      root: `{{PROOF_${idx}_ROOT}}`,
-      nullifier: `{{PROOF_${idx}_NULLIFIER}}`,
-      proof: `{{PROOF_${idx}_PROOF}}`,
-    });
-
-    const appScope = new TextEncoder().encode(`zoo:round:${params.roundId}:ticket:${tier.ticketIndex}`);
-    const signal = concatBytes(
-      roundBytes,
-      u32ToBytesBE(tier.ticketIndex),
-      payout.pcBytes,
-      payout.ciphertextBytes,
-    );
-
-    membershipProofs.push({
+  const membershipProofs: EarthMembershipProofRequest[] = [
+    {
       appScopeB64: bytesToBase64(appScope),
       signalB64: bytesToBase64(signal),
       maxActivation: 0,
       maxPredecessor,
-    });
-  });
+    },
+  ];
 
   const msg = {
-    private_enter_round: {
-      entries,
+    private_enter_round_batch: {
+      start_ticket_index: startTicketIndex,
+      quantity: qty,
+      root: "{{PROOF_0_ROOT}}",
+      nullifier: "{{PROOF_0_NULLIFIER}}",
+      proof: "{{PROOF_0_PROOF}}",
       payout_pc: bytesToBase64(payout.pcBytes),
       payout_ciphertext: bytesToBase64(payout.ciphertextBytes),
     },
   };
 
-  const qty = params.tiers.length;
-  const firstTier = params.tiers[0];
-  const wasmGasLimit = Math.min(10_000_000, 1_000_000 + qty * 2_500_000);
+  // One proof verification (~2M gas) + linear ticket writes + burn swap.
+  const wasmGasLimit = Math.min(8_000_000, 3_500_000 + qty * 50_000);
 
   let title: string;
   if (params.totalAmountUanml === 0n) {
-    title = `Claim Free Ticket #${firstTier.ticketIndex}`;
+    title = `Claim Free Ticket #${startTicketIndex}`;
   } else if (qty === 1) {
-    title = `Buy Ticket #${firstTier.ticketIndex} · ${formatAnml(params.totalAmountUanml)} ANML`;
+    title = `Buy Ticket #${startTicketIndex} · ${formatAnml(params.totalAmountUanml)} ANML`;
   } else {
     title = `Buy ${qty} Tickets · ${formatAnml(params.totalAmountUanml)} ANML`;
   }
