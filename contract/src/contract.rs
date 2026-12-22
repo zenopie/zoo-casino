@@ -540,7 +540,13 @@ fn execute_private_enter_round(
         return Err(ContractError::DuplicatePayoutCommitment {});
     }
 
-    let max_predecessor = round.started_at.saturating_sub(86_400);
+    // Matches chain `personhoodtypes.NoBound = (1 << 63) - 1` (`0x7fffffffffffffff`).
+    const NO_BOUND: u64 = i64::MAX as u64;
+    let max_predecessor = if round.started_at >= 86_400 {
+        round.started_at - 86_400
+    } else {
+        NO_BOUND
+    };
     let mut seen_indices: BTreeSet<u32> = BTreeSet::new();
     let mut seen_nullifiers: BTreeSet<Vec<u8>> = BTreeSet::new();
     let mut total_expected_anml = Uint128::zero();
@@ -593,7 +599,7 @@ fn execute_private_enter_round(
             entry.root,
             entry.nullifier.clone(),
             entry.proof,
-            0,
+            NO_BOUND,
             max_predecessor,
         )
         .map_err(|e| ContractError::InvalidMembershipProof {
