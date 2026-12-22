@@ -65,6 +65,7 @@ export const App: React.FC = () => {
   const [recentDraws, setRecentDraws] = useState<RoundSnapshot[]>([]);
   const [oneAnmlUerth, setOneAnmlUerth] = useState<bigint | null>(null);
   const [caretaker, setCaretaker] = useState<CaretakerStatus | null>(null);
+  const [jackpotOddsDenom, setJackpotOddsDenom] = useState<number>(1_000);
 
   const [myTickets, setMyTickets] = useState<TicketRecord[]>([]);
   const [highestTier, setHighestTier] = useState<number>(loadHighestTier);
@@ -124,6 +125,7 @@ export const App: React.FC = () => {
         setRecentDraws(state.draws);
         setOneAnmlUerth(state.oneAnmlUerth);
         setCaretaker(state.caretaker);
+        setJackpotOddsDenom(state.jackpotOddsDenom);
         const w = walletOverride !== undefined ? walletOverride : wallet;
         await scanMyTickets(state.round, w);
       } catch (err) {
@@ -353,6 +355,7 @@ export const App: React.FC = () => {
             myTickets={myTickets}
             oneAnmlUerth={oneAnmlUerth}
             caretaker={caretaker}
+            jackpotOddsDenom={jackpotOddsDenom}
             wallet={wallet}
             hasProvider={hasProvider}
             nowSec={nowSec}

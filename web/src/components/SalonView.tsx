@@ -4,7 +4,7 @@ import {
   formatAnml,
   formatCountdown,
   formatErthEquivalent,
-  formatOdds,
+  formatJackpotHitRate,
   toBigIntSafe,
   type CaretakerStatus,
   type RoundSnapshot,
@@ -18,6 +18,7 @@ interface SalonViewProps {
   myTickets: TicketRecord[];
   oneAnmlUerth: bigint | null;
   caretaker: CaretakerStatus | null;
+  jackpotOddsDenom: number;
   wallet: ConnectedWallet | null;
   hasProvider: boolean;
   nowSec: number;
@@ -38,6 +39,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
   myTickets,
   oneAnmlUerth,
   caretaker,
+  jackpotOddsDenom,
   wallet,
   hasProvider,
   nowSec,
@@ -75,6 +77,8 @@ export const SalonView: React.FC<SalonViewProps> = ({
   const grandJackpot = toBigIntSafe(round.grand_jackpot_uanml);
   const guaranteedPool = toBigIntSafe(round.guaranteed_pool_uanml);
   const cd = formatCountdown(round.ends_at, nowSec);
+  const roundDuration = Math.max(1, round.ends_at - round.started_at);
+  const elapsedPct = Math.max(0, Math.min(100, ((nowSec - round.started_at) / roundDuration) * 100));
 
   const isBettingOpen =
     !round.settled && nowSec + ZOO_CONFIG.bettingLockWindowSeconds < round.ends_at;
@@ -131,22 +135,33 @@ export const SalonView: React.FC<SalonViewProps> = ({
 
         <div className="gold-rule" />
 
-        <div className="countdown-strip" aria-label="Draw countdown">
-          <div className="countdown-cell">
-            <div className="countdown-num">{String(cd.days).padStart(2, "0")}</div>
-            <div className="countdown-lbl">Days</div>
+        <div className="timer-block" aria-label="Draw countdown">
+          <div className="timer-top">
+            <span className="timer-kicker">Draw Closes In</span>
           </div>
-          <div className="countdown-cell">
-            <div className="countdown-num">{String(cd.hours).padStart(2, "0")}</div>
-            <div className="countdown-lbl">Hrs</div>
+          <div className="timer-readout">
+            <span className="timer-part">
+              <span className="timer-digits">{String(cd.days).padStart(2, "0")}</span>
+              <span className="timer-unit">d</span>
+            </span>
+            <span className="timer-colon">:</span>
+            <span className="timer-part">
+              <span className="timer-digits">{String(cd.hours).padStart(2, "0")}</span>
+              <span className="timer-unit">h</span>
+            </span>
+            <span className="timer-colon">:</span>
+            <span className="timer-part">
+              <span className="timer-digits">{String(cd.minutes).padStart(2, "0")}</span>
+              <span className="timer-unit">m</span>
+            </span>
+            <span className="timer-colon">:</span>
+            <span className="timer-part">
+              <span className="timer-digits">{String(cd.seconds).padStart(2, "0")}</span>
+              <span className="timer-unit">s</span>
+            </span>
           </div>
-          <div className="countdown-cell">
-            <div className="countdown-num">{String(cd.minutes).padStart(2, "0")}</div>
-            <div className="countdown-lbl">Min</div>
-          </div>
-          <div className="countdown-cell">
-            <div className="countdown-num">{String(cd.seconds).padStart(2, "0")}</div>
-            <div className="countdown-lbl">Sec</div>
+          <div className="timer-progress-track">
+            <div className="timer-progress-fill" style={{ width: `${elapsedPct}%` }} />
           </div>
         </div>
 
@@ -167,9 +182,9 @@ export const SalonView: React.FC<SalonViewProps> = ({
           </div>
           <div className="meta-pill">
             <div className="meta-pill-val">
-              {formatOdds(ownedCount, round.total_tickets, ownedCount === 0 ? clampedQty : 0)}
+              {formatJackpotHitRate(round.total_tickets, jackpotOddsDenom)}
             </div>
-            <div className="meta-pill-lbl">Odds</div>
+            <div className="meta-pill-lbl">Hit Rate</div>
           </div>
         </div>
       </section>

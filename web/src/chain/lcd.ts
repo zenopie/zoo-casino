@@ -174,26 +174,49 @@ export async function fetchCaretakerStatus(optionId: number): Promise<CaretakerS
   }
 }
 
+export interface ContractConfig {
+  min_jackpot_odds: number;
+  round_duration_seconds: number;
+  base_price_uanml: string;
+}
+
+export async function fetchIdentityCount(): Promise<number> {
+  try {
+    const res = await fetch("https://api.erth.network/privacy/status", { cache: "no-store" });
+    if (!res.ok) return 0;
+    const json = (await res.json()) as { identity_leaves?: number };
+    return typeof json.identity_leaves === "number" ? json.identity_leaves : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export async function fetchLiveChainState(): Promise<{
   round: RoundSnapshot;
   ledger: LedgerStats;
   draws: RoundSnapshot[];
   oneAnmlUerth: bigint | null;
   caretaker: CaretakerStatus | null;
+  jackpotOddsDenom: number;
 }> {
-  const [round, ledger, drawsPayload, oneAnmlUerth, caretaker] = await Promise.all([
+  const [round, ledger, drawsPayload, oneAnmlUerth, caretaker, cfg, idCount] = await Promise.all([
     smartQuery<RoundSnapshot>({ current_round: {} }),
     smartQuery<LedgerStats>({ ledger_stats: {} }),
     smartQuery<{ draws: RoundSnapshot[] }>({ recent_draws: { limit: 10 } }),
     fetchOneAnmlInUerth(),
     fetchCaretakerStatus(ZOO_CONFIG.caretakerOptionId),
+    smartQuery<ContractConfig>({ config: {} }).catch(() => null),
+    fetchIdentityCount(),
   ]);
+  const minOdds = cfg?.min_jackpot_odds && cfg.min_jackpot_odds > 0 ? cfg.min_jackpot_odds : 1_000;
+  const jackpotOddsDenom = Math.max(minOdds, idCount, 1);
   return {
     round,
     ledger,
     draws: drawsPayload.draws ?? [],
     oneAnmlUerth,
     caretaker,
+    jackpotOddsDenom,
   };
 }
 
@@ -318,11 +341,16 @@ export function formatCountdown(endsAt: number, nowSec: number): {
   };
 }
 
-export function formatOdds(owned: number, total: number, adding = 0): string {
-  const num = owned + adding;
-  const den = Math.max(1, total + adding);
-  const pct = (num / den) * 100;
-  if (pct >= 10) return `${pct.toFixed(1)}%`;
-  if (pct >= 0.1) return `${pct.toFixed(2)}%`;
+/**
+ * Exact on-chain Grand Jackpot hit probability:
+ *   hit_prob = min(total_tickets, odds_denom) / odds_denom
+ * where odds_denom = max(config.min_jackpot_odds, registered_humans, 1).
+ */
+export function formatJackpotHitRate(totalTickets: number, oddsDenom: number): string {
+  if (totalTickets <= 0) return "0%";
+  const denom = Math.max(1, oddsDenom);
+  const pct = Math.min(100, (totalTickets / denom) * 100);
+  if (pct >= 10) return `${Math.round(pct)}%`;
+  if (pct >= 0.1) return `${pct.toFixed(1)}%`;
   return "<0.1%";
 }
