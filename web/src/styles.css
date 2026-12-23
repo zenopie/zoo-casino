@@ -1838,15 +1838,17 @@ button:disabled {
 
 .stage-amount {
   font-family: var(--font-serif);
-  font-size: 66px;
+  font-size: 64px;
   font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 0.92;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  padding: 2px 0 4px;
   background: linear-gradient(180deg, #fffaf0 0%, #f1da9d 42%, #c99d4b 78%, #8f6b2c 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
   filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.55));
 }
 
@@ -2201,11 +2203,12 @@ button:disabled {
 
 .stage-balance-val {
   font-family: var(--font-serif);
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--ivory);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+  line-height: 1.1;
 }
 
 .stage-balance-unit {
@@ -2500,12 +2503,14 @@ button:disabled {
   font-family: var(--font-serif);
   font-size: 48px;
   font-weight: 600;
-  line-height: 0.96;
+  line-height: 1.08;
+  padding: 2px 0 4px;
   background: linear-gradient(180deg, #fffaf0 0%, #f1da9d 45%, #c99d4b 82%, #8f6b2c 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
 }
 
 .wallet-empty-title {
