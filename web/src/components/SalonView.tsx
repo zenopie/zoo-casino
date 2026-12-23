@@ -13,7 +13,7 @@ import {
 import { TOTAL_BADGES, badgeForTier, steppedTier, type EscalatorTier } from "../data/badges";
 import type { ConnectedWallet } from "../wallet/earthProvider";
 import { AnmlGoldMark } from "./AnmlGoldMark";
-import type { MenuView } from "./MenuModal";
+import type { InfoSheetKind } from "./InfoSheet";
 
 interface SalonViewProps {
   round: RoundSnapshot;
@@ -36,7 +36,7 @@ interface SalonViewProps {
   onOpenAllBadges: () => void;
   onOpenWallet: () => void;
   onOpenMinis: () => void;
-  onOpenMenu: (view?: MenuView) => void;
+  onOpenInfo: (kind: InfoSheetKind) => void;
 }
 
 export const SalonView: React.FC<SalonViewProps> = ({
@@ -59,7 +59,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
   onOpenAllBadges,
   onOpenWallet,
   onOpenMinis,
-  onOpenMenu,
+  onOpenInfo,
 }) => {
   const ownedCount = myTickets.length;
   const nextTicketIndex = Math.min(TOTAL_BADGES, ownedCount + 1);
@@ -202,10 +202,14 @@ export const SalonView: React.FC<SalonViewProps> = ({
         <div className="deco-ribbon-rule" aria-hidden="true" />
 
         <div className="deco-metrics-row">
-          <div className="deco-metric-col">
-            <span className="deco-metric-lbl">CLOSES IN</span>
+          <button
+            type="button"
+            className="deco-metric-col deco-metric-btn"
+            onClick={() => onOpenInfo("fair")}
+          >
+            <span className="deco-metric-lbl">CLOSES IN ›</span>
             <span className="deco-metric-val">{compactCountdown}</span>
-          </div>
+          </button>
 
           <span className="deco-col-tick" aria-hidden="true" />
 
@@ -228,7 +232,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
               <button
                 type="button"
                 className="deco-inline-btn"
-                onClick={() => onOpenMenu("math")}
+                onClick={() => onOpenInfo("math")}
               >
                 {hitRateText}
               </button>
@@ -236,7 +240,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
               <button
                 type="button"
                 className="deco-inline-btn deco-inline-btn--emerald"
-                onClick={() => onOpenMenu("caretaker")}
+                onClick={() => onOpenInfo("caretaker")}
               >
                 {caretakerShort}
               </button>

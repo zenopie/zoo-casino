@@ -25,7 +25,7 @@ import {
   type ConnectedWallet,
 } from "./wallet/earthProvider";
 import { AllBadgesModal } from "./components/AllBadgesModal";
-import { MenuModal, type MenuView } from "./components/MenuModal";
+import { InfoSheet, type InfoSheetKind } from "./components/InfoSheet";
 import { MinisModal } from "./components/MinisModal";
 import { SalonView } from "./components/SalonView";
 import { TicketAcquiredModal, type AcquiredEvent } from "./components/TicketAcquiredModal";
@@ -83,7 +83,7 @@ export const App: React.FC = () => {
   const [showAllBadges, setShowAllBadges] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
   const [showMinis, setShowMinis] = useState(false);
-  const [menuView, setMenuView] = useState<MenuView | null>(null);
+  const [infoSheet, setInfoSheet] = useState<InfoSheetKind | null>(null);
   const [acquiredEvent, setAcquiredEvent] = useState<AcquiredEvent | null>(null);
   const [toast, setToast] = useState<{ kind: "info" | "error"; text: string } | null>(null);
 
@@ -268,7 +268,7 @@ export const App: React.FC = () => {
     try {
       const res = await executeSweepCaretaker();
       setToast({ kind: "info", text: `Claimed (${res.txHash.slice(0, 10)}…).` });
-      setMenuView(null);
+      setInfoSheet(null);
       await refreshChain();
     } catch (err) {
       setToast({ kind: "error", text: err instanceof Error ? err.message : "Cancelled." });
@@ -282,7 +282,7 @@ export const App: React.FC = () => {
     if (provider?.voteCaretaker) {
       try {
         await provider.voteCaretaker({ optionId: ZOO_CONFIG.caretakerOptionId });
-        setMenuView(null);
+        setInfoSheet(null);
         return;
       } catch {
         // fall through
@@ -314,24 +314,11 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      {/* Clean Salon Header — metallic gold wordmark + sleek hamburger trigger, zero balance clutter */}
+      {/* Pure Salon Header — metallic gold wordmark only, zero clutter */}
       <header className={`top-bar ${isInWalletBrowser ? "top-bar--mini-capsule" : ""}`}>
         <button type="button" className="brand-mark" onClick={() => setTab("lottery")}>
           <span className="brand-logo-mask" aria-hidden="true" />
           <span className="brand-title">ZOO CASINO</span>
-        </button>
-
-        <button
-          type="button"
-          className="hamburger-btn"
-          onClick={() => setMenuView("index")}
-          aria-label="Open menu"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
-            <line x1="4" y1="7" x2="20" y2="7" />
-            <line x1="4" y1="12" x2="20" y2="12" />
-            <line x1="7" y1="17" x2="20" y2="17" />
-          </svg>
         </button>
       </header>
 
@@ -372,7 +359,7 @@ export const App: React.FC = () => {
             onOpenAllBadges={() => setShowAllBadges(true)}
             onOpenWallet={() => setShowWallet(true)}
             onOpenMinis={() => setShowMinis(true)}
-            onOpenMenu={(initialView) => setMenuView(initialView ?? "index")}
+            onOpenInfo={(kind) => setInfoSheet(kind)}
           />
         ) : (
           <VaultView
@@ -395,7 +382,7 @@ export const App: React.FC = () => {
           type="button"
           className={`nav-item ${tab === "lottery" ? "nav-item--active" : ""}`}
           onClick={() => {
-            setMenuView(null);
+            setInfoSheet(null);
             setShowWallet(false);
             setShowMinis(false);
             setTab("lottery");
@@ -414,7 +401,7 @@ export const App: React.FC = () => {
           type="button"
           className={`nav-item ${tab === "vault" ? "nav-item--active" : ""}`}
           onClick={() => {
-            setMenuView(null);
+            setInfoSheet(null);
             setShowWallet(false);
             setShowMinis(false);
             setTab("vault");
@@ -439,7 +426,7 @@ export const App: React.FC = () => {
           oneAnmlUerth={oneAnmlUerth}
           onOpenMath={() => {
             setShowMinis(false);
-            setMenuView("math");
+            setInfoSheet("math");
           }}
           onClose={() => setShowMinis(false)}
         />
@@ -462,13 +449,11 @@ export const App: React.FC = () => {
         />
       ) : null}
 
-      {menuView ? (
-        <MenuModal
-          initialView={menuView}
-          isInWalletBrowser={isInWalletBrowser}
+      {infoSheet ? (
+        <InfoSheet
+          kind={infoSheet}
           round={round}
           jackpotOddsDenom={jackpotOddsDenom}
-          highestTier={highestTier}
           ledger={ledger}
           caretaker={caretaker}
           oneAnmlUerth={oneAnmlUerth}
@@ -477,14 +462,11 @@ export const App: React.FC = () => {
           onClaimCaretaker={() => void handleClaimCaretaker()}
           onVoteCaretaker={() => void handleVoteCaretaker()}
           onConnect={() => {
-            setMenuView(null);
+            setInfoSheet(null);
             void handleConnect();
           }}
-          onOpenAllBadges={() => {
-            setMenuView(null);
-            setShowAllBadges(true);
-          }}
-          onClose={() => setMenuView(null)}
+          onSwitchKind={(next) => setInfoSheet(next)}
+          onClose={() => setInfoSheet(null)}
         />
       ) : null}
 

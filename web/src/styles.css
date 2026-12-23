@@ -2438,6 +2438,17 @@ button:disabled {
   overflow: hidden;
 }
 
+.salon-sheet--scroll {
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.salon-sheet-scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .salon-sheet-top {
   display: flex;
   align-items: center;
