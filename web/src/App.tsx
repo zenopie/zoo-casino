@@ -26,6 +26,7 @@ import {
 } from "./wallet/earthProvider";
 import { AllBadgesModal } from "./components/AllBadgesModal";
 import { MenuModal, type MenuView } from "./components/MenuModal";
+import { MinisModal } from "./components/MinisModal";
 import { SalonView } from "./components/SalonView";
 import { TicketAcquiredModal, type AcquiredEvent } from "./components/TicketAcquiredModal";
 import { VaultView } from "./components/VaultView";
@@ -81,6 +82,7 @@ export const App: React.FC = () => {
 
   const [showAllBadges, setShowAllBadges] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
+  const [showMinis, setShowMinis] = useState(false);
   const [menuView, setMenuView] = useState<MenuView | null>(null);
   const [acquiredEvent, setAcquiredEvent] = useState<AcquiredEvent | null>(null);
   const [toast, setToast] = useState<{ kind: "info" | "error"; text: string } | null>(null);
@@ -369,6 +371,7 @@ export const App: React.FC = () => {
             onSettleRound={() => void handleSettleRound()}
             onOpenAllBadges={() => setShowAllBadges(true)}
             onOpenWallet={() => setShowWallet(true)}
+            onOpenMinis={() => setShowMinis(true)}
             onOpenMenu={(initialView) => setMenuView(initialView ?? "index")}
           />
         ) : (
@@ -394,6 +397,7 @@ export const App: React.FC = () => {
           onClick={() => {
             setMenuView(null);
             setShowWallet(false);
+            setShowMinis(false);
             setTab("lottery");
           }}
         >
@@ -412,6 +416,7 @@ export const App: React.FC = () => {
           onClick={() => {
             setMenuView(null);
             setShowWallet(false);
+            setShowMinis(false);
             setTab("vault");
           }}
         >
@@ -426,6 +431,18 @@ export const App: React.FC = () => {
 
       {showAllBadges ? (
         <AllBadgesModal highestTier={highestTier} onClose={() => setShowAllBadges(false)} />
+      ) : null}
+
+      {showMinis ? (
+        <MinisModal
+          round={round}
+          oneAnmlUerth={oneAnmlUerth}
+          onOpenMath={() => {
+            setShowMinis(false);
+            setMenuView("math");
+          }}
+          onClose={() => setShowMinis(false)}
+        />
       ) : null}
 
       {showWallet ? (

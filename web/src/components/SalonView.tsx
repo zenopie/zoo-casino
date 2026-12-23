@@ -35,6 +35,7 @@ interface SalonViewProps {
   onSettleRound: () => void;
   onOpenAllBadges: () => void;
   onOpenWallet: () => void;
+  onOpenMinis: () => void;
   onOpenMenu: (view?: MenuView) => void;
 }
 
@@ -57,6 +58,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
   onSettleRound,
   onOpenAllBadges,
   onOpenWallet,
+  onOpenMinis,
   onOpenMenu,
 }) => {
   const ownedCount = myTickets.length;
@@ -135,9 +137,19 @@ export const SalonView: React.FC<SalonViewProps> = ({
           <span className="stage-unit">ANML</span>
         </div>
         <div className="stage-sub">
-          {oneAnmlUerth && grandJackpot > 0n
-            ? `≈ ${formatErthEquivalent(grandJackpot, oneAnmlUerth)} ERTH  ·  +${formatAnml(guaranteedPool)} Minis`
-            : `+${formatAnml(guaranteedPool)} ANML Minis`}
+          {oneAnmlUerth && grandJackpot > 0n ? (
+            <>
+              <span>≈ {formatErthEquivalent(grandJackpot, oneAnmlUerth)} ERTH</span>
+              <span className="stage-sep">·</span>
+              <button type="button" className="stage-minis-link" onClick={onOpenMinis}>
+                +{formatAnml(guaranteedPool)} Minis
+              </button>
+            </>
+          ) : (
+            <button type="button" className="stage-minis-link" onClick={onOpenMinis}>
+              +{formatAnml(guaranteedPool)} ANML Minis
+            </button>
+          )}
         </div>
         <div className="stage-meta-line">
           <span className="stage-timer">

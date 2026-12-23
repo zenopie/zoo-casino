@@ -1716,11 +1716,29 @@ button:disabled {
 
 .stage-sub {
   margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   font-size: 12.5px;
   font-weight: 500;
   color: rgba(245, 240, 230, 0.66);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
+}
+
+.stage-minis-link {
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(245, 240, 230, 0.84);
+  text-decoration: underline;
+  text-decoration-color: rgba(214, 177, 104, 0.42);
+  text-underline-offset: 3px;
+}
+
+.stage-minis-link:active {
+  opacity: 0.65;
 }
 
 .stage-meta-line {
@@ -2750,6 +2768,46 @@ button:disabled {
   text-decoration: underline;
   text-decoration-color: rgba(214, 177, 104, 0.4);
   text-underline-offset: 4px;
+}
+
+.minis-hero-unit {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: rgba(226, 192, 122, 0.88);
+  align-self: flex-end;
+  padding-bottom: 5px;
+}
+
+.minis-hero-erth {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--stone);
+  font-variant-numeric: tabular-nums;
+}
+
+.minis-row-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--stone);
+}
+
+.minis-footnote {
+  margin: 14px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--stone);
+}
+
+.minis-footnote strong {
+  color: var(--ivory);
+  font-weight: 600;
+}
+
+.minis-footer-row {
+  margin-top: 14px;
+  text-align: center;
 }
 
 .stage-cta-row {
