@@ -127,51 +127,121 @@ export const SalonView: React.FC<SalonViewProps> = ({
     return `Buy ${clampedQty} Tickets · ${formatAnml(totalUanml)} ANML`;
   })();
 
+  const compactCountdown =
+    cd.days > 0
+      ? `${String(cd.days).padStart(2, "0")}d ${String(cd.hours).padStart(2, "0")}h ${String(cd.minutes).padStart(2, "0")}m`
+      : `${String(cd.hours).padStart(2, "0")}h ${String(cd.minutes).padStart(2, "0")}m ${String(cd.seconds).padStart(2, "0")}s`;
+
+  const sunburstRays = Array.from({ length: 17 }, (_, i) => {
+    const deg = -168 + i * 9.75;
+    const rad = (deg * Math.PI) / 180;
+    const major = i % 2 === 0;
+    const r1 = 38;
+    const r2 = major ? 132 : 98;
+    return {
+      x1: 180 + r1 * Math.cos(rad),
+      y1: 120 + r1 * Math.sin(rad),
+      x2: 180 + r2 * Math.cos(rad),
+      y2: 120 + r2 * Math.sin(rad),
+      major,
+    };
+  });
+
   return (
     <div className="stage-screen">
-      {/* Top Floating Jackpot — Pure Typography, Zero Box */}
-      <section className="stage-hero">
-        <div className="stage-kicker">ROUND {round.round_id} · GRAND JACKPOT</div>
+      {/* Direction C: Art Deco Sunburst Crest + 3-Column Unboxed Ribbon */}
+      <section className="stage-hero stage-hero--deco">
+        <svg
+          className="deco-sunburst"
+          viewBox="0 0 360 132"
+          fill="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <radialGradient id="decoRayGrad" cx="50%" cy="92%" r="72%">
+              <stop offset="0%" stopColor="#f2e2ba" stopOpacity="0.34" />
+              <stop offset="55%" stopColor="#d6b168" stopOpacity="0.14" />
+              <stop offset="100%" stopColor="#d6b168" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          {sunburstRays.map((ray, idx) => (
+            <line
+              key={idx}
+              x1={ray.x1}
+              y1={ray.y1}
+              x2={ray.x2}
+              y2={ray.y2}
+              stroke="url(#decoRayGrad)"
+              strokeWidth={ray.major ? 1.1 : 0.75}
+              strokeLinecap="round"
+            />
+          ))}
+        </svg>
+
+        <div className="deco-kicker-ribbon">
+          <span className="deco-rule deco-rule--left" aria-hidden="true" />
+          <span className="deco-diamond" aria-hidden="true" />
+          <span className="stage-kicker">ROUND {round.round_id} · JACKPOT</span>
+          <span className="deco-diamond" aria-hidden="true" />
+          <span className="deco-rule deco-rule--right" aria-hidden="true" />
+        </div>
+
         <div className="stage-amount-row">
           <span className="stage-amount">{formatAnml(grandJackpot)}</span>
           <span className="stage-unit">ANML</span>
         </div>
-        <div className="stage-sub">
-          {oneAnmlUerth && grandJackpot > 0n ? (
-            <>
-              <span>≈ {formatErthEquivalent(grandJackpot, oneAnmlUerth)} ERTH</span>
-              <span className="stage-sep">·</span>
-              <button type="button" className="stage-minis-link" onClick={onOpenMinis}>
-                +{formatAnml(guaranteedPool)} Minis
+
+        {oneAnmlUerth && grandJackpot > 0n ? (
+          <div className="deco-erth-sub">
+            ≈ {formatErthEquivalent(grandJackpot, oneAnmlUerth)} ERTH
+          </div>
+        ) : (
+          <div className="deco-erth-sub">100% rollover until hit</div>
+        )}
+
+        <div className="deco-ribbon-rule" aria-hidden="true" />
+
+        <div className="deco-metrics-row">
+          <div className="deco-metric-col">
+            <span className="deco-metric-lbl">CLOSES IN</span>
+            <span className="deco-metric-val">{compactCountdown}</span>
+          </div>
+
+          <span className="deco-col-tick" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="deco-metric-col deco-metric-btn"
+            onClick={onOpenMinis}
+          >
+            <span className="deco-metric-lbl">MINIS ›</span>
+            <span className="deco-metric-val deco-metric-val--gold">
+              +{formatAnml(guaranteedPool)} ANML
+            </span>
+          </button>
+
+          <span className="deco-col-tick" aria-hidden="true" />
+
+          <div className="deco-metric-col">
+            <span className="deco-metric-lbl">ODDS · FLOW</span>
+            <span className="deco-metric-val deco-metric-split">
+              <button
+                type="button"
+                className="deco-inline-btn"
+                onClick={() => onOpenMenu("math")}
+              >
+                {hitRateText}
               </button>
-            </>
-          ) : (
-            <button type="button" className="stage-minis-link" onClick={onOpenMinis}>
-              +{formatAnml(guaranteedPool)} ANML Minis
-            </button>
-          )}
-        </div>
-        <div className="stage-meta-line">
-          <span className="stage-timer">
-            {String(cd.days).padStart(2, "0")}d {String(cd.hours).padStart(2, "0")}h{" "}
-            {String(cd.minutes).padStart(2, "0")}m {String(cd.seconds).padStart(2, "0")}s
-          </span>
-          <span className="stage-sep">·</span>
-          <button
-            type="button"
-            className="stage-meta-link"
-            onClick={() => onOpenMenu("math")}
-          >
-            {hitRateText} hit
-          </button>
-          <span className="stage-sep">·</span>
-          <button
-            type="button"
-            className="stage-caretaker-link"
-            onClick={() => onOpenMenu("caretaker")}
-          >
-            {caretakerShort} ›
-          </button>
+              <span className="stage-sep">·</span>
+              <button
+                type="button"
+                className="deco-inline-btn deco-inline-btn--emerald"
+                onClick={() => onOpenMenu("caretaker")}
+              >
+                {caretakerShort}
+              </button>
+            </span>
+          </div>
         </div>
       </section>
 
