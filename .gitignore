@@ -1,7 +1,7 @@
 contract/target/
-ios/build/
-*.xcarchive
-*.ipa
+web/dist/
+web/node_modules/
+web/.wrangler/
 .DS_Store
 .env
 .env.*

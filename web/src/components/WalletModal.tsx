@@ -83,11 +83,11 @@ export const WalletModal: React.FC<WalletModalProps> = ({
             <div className="wallet-hero-bal">
               <div className="wallet-hero-kicker">PRIVATE SALON ACCESS</div>
               <div className="wallet-empty-title">Connect Earth Wallet</div>
-              <p className="wallet-empty-sub">
-                {hasProvider
-                  ? "Link your shielded viewing key to view balances, hold anonymous tickets, and receive private payouts."
-                  : "Open zoo.erth.network inside Earth Wallet's Apps tab or the Earth Wallet browser extension."}
-              </p>
+        <p className="wallet-empty-sub">
+          {hasProvider
+            ? "Link your shielded viewing key to view balances, hold anonymous tickets, and receive private payouts."
+            : "Open zoo.casino inside Earth Wallet on iOS/Android, or install the Earth Wallet browser extension for Chrome/Brave."}
+        </p>
             </div>
 
             <div className="wallet-sheet-actions">

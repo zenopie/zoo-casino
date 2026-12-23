@@ -249,6 +249,8 @@ export const SalonView: React.FC<SalonViewProps> = ({
         </div>
       </section>
 
+      {/* Right Column on Desktop (display: contents on Mobile so layout is 100% unchanged) */}
+      <div className="stage-ticket-col">
       {/* Centerpiece — Bespoke Monte Carlo Bearer Ticket with Sculpted Badge On Top */}
       <section className="ticket-stage">
         <div className="ticket-pedestal-glow" aria-hidden="true" />
@@ -429,6 +431,7 @@ export const SalonView: React.FC<SalonViewProps> = ({
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 };

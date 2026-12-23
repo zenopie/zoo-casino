@@ -5,12 +5,14 @@ import {
   emptyRound,
   fetchDrandQuicknetSignature,
   fetchLiveChainState,
+  formatAnml,
   scanOwnedRoundTickets,
   type CaretakerStatus,
   type LedgerStats,
   type RoundSnapshot,
   type TicketRecord,
 } from "./chain/lcd";
+import { AnmlGoldMark } from "./components/AnmlGoldMark";
 import { decodeAnyViewingKey } from "./crypto/earthCrypto";
 import type { EscalatorTier } from "./data/badges";
 import {
@@ -166,9 +168,24 @@ export const App: React.FC = () => {
       void initProvider();
     };
     window.addEventListener("earth#initialized", onInitialized);
+
+    const provider = getEarthProvider();
+    const onAccountChanged = () => {
+      void initProvider();
+    };
+    const onDisconnect = () => {
+      if (!active) return;
+      setWallet(null);
+      setMyTickets([]);
+    };
+    provider?.on?.("accountChanged", onAccountChanged);
+    provider?.on?.("disconnect", onDisconnect);
+
     return () => {
       active = false;
       window.removeEventListener("earth#initialized", onInitialized);
+      provider?.off?.("accountChanged", onAccountChanged);
+      provider?.off?.("disconnect", onDisconnect);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -287,10 +304,26 @@ export const App: React.FC = () => {
       } catch {
         // fall through
       }
+    } else if (provider?.setCaretaker) {
+      try {
+        await provider.setCaretaker({
+          percentages: [{ optionId: ZOO_CONFIG.caretakerOptionId, percent: 100 }],
+        });
+        setInfoSheet(null);
+        setToast({ kind: "info", text: "Caretaker vote submitted." });
+        await refreshChain();
+        return;
+      } catch (err) {
+        setToast({
+          kind: "error",
+          text: err instanceof Error ? err.message : "Vote cancelled.",
+        });
+        return;
+      }
     }
     setToast({
       kind: "info",
-      text: `Vote Option #${ZOO_CONFIG.caretakerOptionId} in Earth Wallet's Vote tab.`,
+      text: `Vote Option #${ZOO_CONFIG.caretakerOptionId} in Earth Wallet's Govern tab.`,
     });
   };
 
@@ -313,13 +346,64 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="app-shell">
-      {/* Pure Salon Header — metallic gold wordmark only, zero clutter */}
+    <div className={`app-shell ${isInWalletBrowser ? "app-shell--mobile" : ""}`}>
+      {/* Pure Salon Header — mobile keeps minimal wordmark; desktop expands with clean nav & wallet trigger */}
       <header className={`top-bar ${isInWalletBrowser ? "top-bar--mini-capsule" : ""}`}>
-        <button type="button" className="brand-mark" onClick={() => setTab("lottery")}>
-          <span className="brand-logo-mask" aria-hidden="true" />
-          <span className="brand-title">ZOO CASINO</span>
-        </button>
+        <div className="top-bar-inner">
+          <button type="button" className="brand-mark" onClick={() => setTab("lottery")}>
+            <span className="brand-logo-mask" aria-hidden="true" />
+            <span className="brand-title">ZOO CASINO</span>
+          </button>
+
+          <nav className="desktop-nav" aria-label="Primary navigation">
+            <button
+              type="button"
+              className={`desktop-nav-btn ${tab === "lottery" ? "desktop-nav-btn--active" : ""}`}
+              onClick={() => setTab("lottery")}
+            >
+              LOTTERY
+            </button>
+            <button
+              type="button"
+              className={`desktop-nav-btn ${tab === "vault" ? "desktop-nav-btn--active" : ""}`}
+              onClick={() => setTab("vault")}
+            >
+              VAULT{myTickets.length > 0 ? ` (${myTickets.length})` : ""}
+            </button>
+            <button
+              type="button"
+              className="desktop-nav-btn"
+              onClick={() => setShowAllBadges(true)}
+            >
+              MEDALLIONS
+            </button>
+            <button
+              type="button"
+              className="desktop-nav-btn"
+              onClick={() => setInfoSheet("fair")}
+            >
+              PROVABLY FAIR
+            </button>
+          </nav>
+
+          <button
+            type="button"
+            className="desktop-wallet-btn"
+            onClick={() => (wallet ? setShowWallet(true) : void handleConnect())}
+          >
+            <AnmlGoldMark size={14} />
+            {wallet ? (
+              <>
+                <span className="desktop-wallet-val">{formatAnml(wallet.shieldedAnmlUanml)}</span>
+                <span className="desktop-wallet-unit">ANML</span>
+              </>
+            ) : (
+              <span className="desktop-wallet-connect">
+                {hasProvider ? "Connect Wallet" : "Get Earth Wallet"}
+              </span>
+            )}
+          </button>
+        </div>
       </header>
 
       <main className="main-content">

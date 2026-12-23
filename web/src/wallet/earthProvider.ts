@@ -19,6 +19,7 @@ export interface EarthAccountPayload {
   scope?: string;
   handle?: string;
   registered?: boolean;
+  isRegistered?: boolean;
   address?: string;
   shieldedAddress?: string;
   shieldedErthUerth?: string;
@@ -27,8 +28,19 @@ export interface EarthAccountPayload {
     shielded?: Record<string, string>;
     public?: Record<string, string>;
   };
+  shieldedBalances?: Record<string, string>;
   fvk?: string;
   ivk?: string;
+  fullViewingKey?: string;
+  incomingViewingKey?: string;
+}
+
+interface EarthViewingKeyPayload {
+  fvk?: string;
+  ivk?: string;
+  fullViewingKey?: string;
+  incomingViewingKey?: string;
+  shieldedAddress?: string;
 }
 
 export interface EarthMembershipProofRequest {
@@ -46,7 +58,7 @@ export interface EarthProvider {
   connect: (options?: { scope?: "fvk" | "ivk" | "identity" }) => Promise<EarthAccountPayload>;
   disconnect: () => Promise<unknown>;
   getAccount: () => Promise<EarthAccountPayload | null>;
-  getViewingKeys?: () => Promise<{ fvk?: string; ivk?: string; shieldedAddress?: string }>;
+  getViewingKeys?: () => Promise<EarthViewingKeyPayload>;
   getBalances?: () => Promise<EarthAccountPayload>;
   sync?: () => Promise<EarthAccountPayload>;
   executeContractPrivate: (params: {
@@ -93,18 +105,18 @@ export function getEarthProvider(): EarthProvider | null {
 
 function normalizeAccount(
   raw: EarthAccountPayload,
-  viewingKeys?: { fvk?: string; ivk?: string; shieldedAddress?: string } | null,
+  viewingKeys?: EarthViewingKeyPayload | null,
 ): ConnectedWallet {
-  const shieldedMap = raw.balances?.shielded;
+  const shieldedMap = raw.balances?.shielded ?? raw.shieldedBalances;
   const erthRaw = raw.shieldedErthUerth ?? shieldedMap?.uerth ?? "0";
   const anmlRaw = raw.shieldedAnmlUanml ?? shieldedMap?.uanml ?? "0";
-  const fvk = raw.fvk ?? viewingKeys?.fvk;
-  const ivk = raw.ivk ?? viewingKeys?.ivk;
+  const fvk = raw.fvk ?? raw.fullViewingKey ?? viewingKeys?.fvk ?? viewingKeys?.fullViewingKey;
+  const ivk = raw.ivk ?? raw.incomingViewingKey ?? viewingKeys?.ivk ?? viewingKeys?.incomingViewingKey;
   const decodedVk = decodeAnyViewingKey(fvk, ivk);
 
   return {
     handle: raw.handle ?? "",
-    registered: Boolean(raw.registered),
+    registered: Boolean(raw.registered ?? raw.isRegistered),
     address: raw.address ?? "",
     shieldedAddress: raw.shieldedAddress || viewingKeys?.shieldedAddress || decodedVk?.shieldedAddress || "",
     shieldedErthUerth: toBigIntSafe(erthRaw),
@@ -118,11 +130,11 @@ function normalizeAccount(
 export async function connectEarthWallet(): Promise<ConnectedWallet> {
   const provider = getEarthProvider();
   if (!provider) {
-    throw new Error("Open zoo.casino inside Earth Wallet or install the Earth Wallet extension.");
+    throw new Error("Open zoo.casino inside Earth Wallet or install the Earth Wallet browser extension.");
   }
   const acc = await provider.connect({ scope: "fvk" });
-  let vk: { fvk?: string; ivk?: string; shieldedAddress?: string } | null = null;
-  if (!acc.fvk && !acc.ivk && provider.getViewingKeys) {
+  let vk: EarthViewingKeyPayload | null = null;
+  if (!acc.fvk && !acc.fullViewingKey && !acc.ivk && !acc.incomingViewingKey && provider.getViewingKeys) {
     try {
       vk = await provider.getViewingKeys();
     } catch {
@@ -138,8 +150,8 @@ export async function restoreEarthSession(): Promise<ConnectedWallet | null> {
   try {
     const acc = await provider.getAccount();
     if (!acc || (!acc.address && !acc.shieldedAddress)) return null;
-    let vk: { fvk?: string; ivk?: string; shieldedAddress?: string } | null = null;
-    if (!acc.fvk && !acc.ivk && provider.getViewingKeys) {
+    let vk: EarthViewingKeyPayload | null = null;
+    if (!acc.fvk && !acc.fullViewingKey && !acc.ivk && !acc.incomingViewingKey && provider.getViewingKeys) {
       try {
         vk = await provider.getViewingKeys();
       } catch {
@@ -155,10 +167,14 @@ export async function restoreEarthSession(): Promise<ConnectedWallet | null> {
 export async function syncEarthWallet(): Promise<ConnectedWallet | null> {
   const provider = getEarthProvider();
   if (!provider) return null;
-  const acc = provider.sync ? await provider.sync() : await provider.getAccount();
+  const acc = provider.sync
+    ? await provider.sync()
+    : provider.getBalances
+      ? await provider.getBalances()
+      : await provider.getAccount();
   if (!acc) return null;
-  let vk: { fvk?: string; ivk?: string; shieldedAddress?: string } | null = null;
-  if (!acc.fvk && !acc.ivk && provider.getViewingKeys) {
+  let vk: EarthViewingKeyPayload | null = null;
+  if (!acc.fvk && !acc.fullViewingKey && !acc.ivk && !acc.incomingViewingKey && provider.getViewingKeys) {
     try {
       vk = await provider.getViewingKeys();
     } catch {
@@ -269,10 +285,23 @@ export async function executePrivateEnterRound(params: {
     membershipProofs,
   });
 
+  let shieldedErthUerth = res.shieldedErthUerth ? toBigIntSafe(res.shieldedErthUerth) : undefined;
+  let shieldedAnmlUanml = res.shieldedAnmlUanml ? toBigIntSafe(res.shieldedAnmlUanml) : undefined;
+  if (shieldedAnmlUanml === undefined && provider.getBalances) {
+    try {
+      const fresh = await provider.getBalances();
+      const map = fresh.balances?.shielded ?? fresh.shieldedBalances;
+      if (map?.uerth) shieldedErthUerth = toBigIntSafe(map.uerth);
+      if (map?.uanml) shieldedAnmlUanml = toBigIntSafe(map.uanml);
+    } catch {
+      // keep existing balance until next sync
+    }
+  }
+
   return {
     txHash: res.txHash,
-    shieldedErthUerth: res.shieldedErthUerth ? toBigIntSafe(res.shieldedErthUerth) : undefined,
-    shieldedAnmlUanml: res.shieldedAnmlUanml ? toBigIntSafe(res.shieldedAnmlUanml) : undefined,
+    shieldedErthUerth,
+    shieldedAnmlUanml,
   };
 }
 
