@@ -10,7 +10,7 @@ set -euo pipefail
 CONTRACT="${CONTRACT:?Set CONTRACT to the Zoo Casino contract address}"
 KEY="${KEY:?Set KEY to your earthd keyring account name}"
 NODE="${NODE:-https://rpc.erth.network:443}"
-CHAIN_ID="${CHAIN_ID:-earth-3}"
+CHAIN_ID="${CHAIN_ID:-earth-4}"
 GAS_PRICES="${GAS_PRICES:-0.025uerth}"
 DRAND_QUICKNET_URL="https://api.drand.sh/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public"
 

@@ -9,7 +9,7 @@ set -euo pipefail
 
 KEY="${KEY:?Set KEY to your earthd keyring account name}"
 NODE="${NODE:-https://rpc.erth.network:443}"
-CHAIN_ID="${CHAIN_ID:-earth-3}"
+CHAIN_ID="${CHAIN_ID:-earth-4}"
 GAS_PRICES="${GAS_PRICES:-0.025uerth}"
 BASE_PRICE_UANML="${BASE_PRICE_UANML:-1000000}" # 1.000000 ANML base step (Ticket #1 is free)
 CARETAKER_DESCRIPTION="${CARETAKER_DESCRIPTION:-Zoo Casino — Human-unique weekly lottery jackpot (100% flows to player prizes, burns ERTH)}"

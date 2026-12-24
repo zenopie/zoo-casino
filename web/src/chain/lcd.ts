@@ -3,7 +3,7 @@
 import { base64ToBytes, matchesPayoutNote } from "../crypto/earthCrypto";
 
 export const ZOO_CONFIG = {
-  chainId: "earth-3",
+  chainId: "earth-4",
   lcdBaseUrl: "https://lcd.erth.network",
   contractAddress: "earth14hj2tavq8fpesdwxxcu44rty3hh90vhujrvcmstl4zr3txmfvw9sc2aa9c",
   caretakerOptionId: 2,

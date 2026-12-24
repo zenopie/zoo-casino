@@ -136,7 +136,7 @@ export const App: React.FC = () => {
       } catch (err) {
         setToast({
           kind: "error",
-          text: err instanceof Error ? err.message : "Unable to reach earth-3 LCD.",
+          text: err instanceof Error ? err.message : "Unable to reach earth-4 LCD.",
         });
       }
     },
