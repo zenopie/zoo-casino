@@ -69,4 +69,7 @@ pub enum ContractError {
 
     #[error("Public bank funds are not accepted; use shielded ANML via MsgExecuteContractPrivate")]
     UnexpectedPublicFunds {},
+
+    #[error("Legacy entry path is disabled; use PrivateEnterRoundBatch")]
+    LegacyEntryDisabled {},
 }

@@ -5,7 +5,7 @@ set -euo pipefail
 # permissionless Caretaker ADDRESS option on Earth Network.
 #
 # Usage:
-#   KEY=mykey NODE=https://rpc.erth.network:443 CHAIN_ID=earth-3 ./deploy-and-register-caretaker.sh
+#   KEY=mykey NODE=https://rpc.erth.network:443 CHAIN_ID=earth-4 ./deploy-and-register-caretaker.sh
 
 KEY="${KEY:?Set KEY to your earthd keyring account name}"
 NODE="${NODE:-https://rpc.erth.network:443}"
@@ -70,7 +70,7 @@ INIT_MSG=$(jq -nc \
 
 echo "==> 3. Instantiating Zoo Casino contract..."
 INST_TX=$(earthd tx wasm instantiate "$CODE_ID" "$INIT_MSG" \
-  --label "Zoo Casino Weekly Lottery (earth-3)" \
+  --label "Zoo Casino Weekly Lottery ($CHAIN_ID)" \
   --admin "$ADMIN_ADDR" \
   --from "$KEY" \
   --chain-id "$CHAIN_ID" \
@@ -98,7 +98,7 @@ echo "Caretaker option tx: $CT_HASH (waiting 8s...)"
 sleep 8
 
 OPTION_ID=$(earthd q tx "$CT_HASH" --node "$NODE" -o json | jq -r '
-  .events[] | select(.type=="add_allocation_option" or .type=="allocation_option_added") | .attributes[] | select(.key=="option_id" or .key=="id") | .value
+  .events[] | select(.type=="add_address_option" or .type=="allocation_option_added") | .attributes[] | select(.key=="option_id" or .key=="id") | .value
 ' | head -n1)
 echo "Caretaker Option ID: ${OPTION_ID:-<check tx $CT_HASH>}"
 
@@ -118,5 +118,5 @@ echo "=================================================="
 echo "Zoo Casino Deployed!"
 echo "  Contract:         $CONTRACT_ADDR"
 echo "  Caretaker Option: ${OPTION_ID:-check tx $CT_HASH}"
-echo "  Update ZooConfig.contractAddress & caretakerOptionID in ios/ZooCasino."
+echo "  Update ZOO_CONFIG.contractAddress & caretakerOptionId in web/src/chain/lcd.ts."
 echo "=================================================="

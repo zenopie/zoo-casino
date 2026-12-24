@@ -178,12 +178,14 @@ export const App: React.FC = () => {
       setWallet(null);
       setMyTickets([]);
     };
+    provider?.on?.("accountsChanged", onAccountChanged);
     provider?.on?.("accountChanged", onAccountChanged);
     provider?.on?.("disconnect", onDisconnect);
 
     return () => {
       active = false;
       window.removeEventListener("earth#initialized", onInitialized);
+      provider?.off?.("accountsChanged", onAccountChanged);
       provider?.off?.("accountChanged", onAccountChanged);
       provider?.off?.("disconnect", onDisconnect);
     };
