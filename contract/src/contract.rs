@@ -261,24 +261,33 @@ pub fn reply(
     msg: Reply,
 ) -> Result<Response<EarthCustomMsg>, ContractError> {
     if msg.id == REPLY_CARETAKER_CLAIM {
-        if let SubMsgResult::Err(err) = msg.result {
-            return Ok(Response::new()
-                .add_attribute("action", "caretaker_claim_skipped")
-                .add_attribute("reason", err));
-        }
+        // Never abort early on Caretaker claim error (e.g., if governance removed the
+        // option): still proceed to sweep any ERTH already held in bank or wasm_vault.
+        let claim_err = match msg.result {
+            SubMsgResult::Err(err) => Some(err),
+            SubMsgResult::Ok(_) => None,
+        };
+        let with_claim_err = |mut resp: Response<EarthCustomMsg>| -> Response<EarthCustomMsg> {
+            if let Some(ref err) = claim_err {
+                resp = resp.add_attribute("claim_error", err.clone());
+            }
+            resp
+        };
         let config = CONFIG.load(deps.storage)?;
         let now = env.block.time.seconds();
         let last_swap_at = LAST_CARETAKER_SWAP_AT.may_load(deps.storage)?.unwrap_or(0);
         if last_swap_at > 0 && now < last_swap_at.saturating_add(CARETAKER_SWAP_COOLDOWN_SECONDS) {
-            return Ok(Response::new()
-                .add_attribute("action", "caretaker_swap_cooldown")
-                .add_attribute("last_swap_at", last_swap_at.to_string())
-                .add_attribute(
-                    "next_swap_at",
-                    last_swap_at
-                        .saturating_add(CARETAKER_SWAP_COOLDOWN_SECONDS)
-                        .to_string(),
-                ));
+            return Ok(with_claim_err(
+                Response::new()
+                    .add_attribute("action", "caretaker_swap_cooldown")
+                    .add_attribute("last_swap_at", last_swap_at.to_string())
+                    .add_attribute(
+                        "next_swap_at",
+                        last_swap_at
+                            .saturating_add(CARETAKER_SWAP_COOLDOWN_SECONDS)
+                            .to_string(),
+                    ),
+            ));
         }
         let bank_erth = deps
             .querier
@@ -290,10 +299,12 @@ pub fn reply(
             .unwrap_or(0);
         let total_erth = bank_erth.saturating_add(vault_erth);
         if total_erth < MIN_CARETAKER_SWAP_UERTH {
-            return Ok(Response::new()
-                .add_attribute("action", "caretaker_claim_below_threshold")
-                .add_attribute("erth_balance_uerth", total_erth.to_string())
-                .add_attribute("min_swap_uerth", MIN_CARETAKER_SWAP_UERTH.to_string()));
+            return Ok(with_claim_err(
+                Response::new()
+                    .add_attribute("action", "caretaker_claim_below_threshold")
+                    .add_attribute("erth_balance_uerth", total_erth.to_string())
+                    .add_attribute("min_swap_uerth", MIN_CARETAKER_SWAP_UERTH.to_string()),
+            ));
         }
         let swap_amount = total_erth.min(MAX_CARETAKER_SWAP_UERTH);
         // Reuse any ERTH already sitting in wasm_vault first (e.g. from a prior failed swap),
@@ -306,8 +317,8 @@ pub fn reply(
                 deposit_amount,
             ));
         }
-        return Ok(resp
-            .add_submessage(SubMsg::reply_always(
+        return Ok(with_claim_err(
+            resp.add_submessage(SubMsg::reply_always(
                 msg_swap_vault(
                     config.erth_denom,
                     swap_amount,
@@ -319,7 +330,8 @@ pub fn reply(
             ))
             .add_attribute("action", "caretaker_claim_swapping")
             .add_attribute("deposited_caretaker_uerth", deposit_amount.to_string())
-            .add_attribute("swapped_caretaker_uerth", swap_amount.to_string()));
+            .add_attribute("swapped_caretaker_uerth", swap_amount.to_string()),
+        ));
     }
 
     if msg.id == REPLY_CARETAKER_SWAP {
@@ -2154,7 +2166,7 @@ mod tests {
 
         // Case 3 (H-2): After 60s cooldown, 800 ERTH is capped to MAX_CARETAKER_SWAP_UERTH (500 ERTH)!
         env.block.time = env.block.time.plus_seconds(CARETAKER_SWAP_COOLDOWN_SECONDS);
-        let capped_res = reply(deps.as_mut(), env, ok_claim_reply).unwrap();
+        let capped_res = reply(deps.as_mut(), env.clone(), ok_claim_reply).unwrap();
         assert_eq!(capped_res.messages.len(), 2);
         assert_eq!(
             capped_res.messages[0].msg,
@@ -2168,6 +2180,37 @@ mod tests {
             CosmosMsg::Custom(EarthCustomMsg::SwapVault {
                 denom_in: "uerth".to_string(),
                 amount_in: MAX_CARETAKER_SWAP_UERTH.to_string(),
+                denom_out: "uanml".to_string(),
+                min_amount_out: "1".to_string(),
+                burn_output: false,
+            })
+        );
+
+        // Case 4 (R3-L1): Even if Caretaker claim returns Err (e.g. option removed by governance),
+        // already-held ERTH is STILL swapped instead of trapped forever!
+        deps.querier
+            .base
+            .bank
+            .update_balance(env.contract.address.as_str(), vec![coin(5_000_000, "uerth")]);
+        deps.querier.vault_balances.clear();
+        #[allow(deprecated)]
+        let err_claim_reply = Reply {
+            id: REPLY_CARETAKER_CLAIM,
+            payload: Binary::default(),
+            gas_used: 0,
+            result: SubMsgResult::Err("option removed".to_string()),
+        };
+        let still_swaps = reply(deps.as_mut(), env, err_claim_reply).unwrap();
+        assert_eq!(still_swaps.messages.len(), 2);
+        assert!(still_swaps
+            .attributes
+            .iter()
+            .any(|a| a.key == "claim_error" && a.value == "option removed"));
+        assert_eq!(
+            still_swaps.messages[1].msg,
+            CosmosMsg::Custom(EarthCustomMsg::SwapVault {
+                denom_in: "uerth".to_string(),
+                amount_in: "5000000".to_string(),
                 denom_out: "uanml".to_string(),
                 min_amount_out: "1".to_string(),
                 burn_output: false,
