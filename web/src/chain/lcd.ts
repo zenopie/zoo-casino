@@ -184,10 +184,13 @@ export interface ContractConfig {
 
 export async function fetchIdentityCount(): Promise<number> {
   try {
-    const res = await fetch("https://api.erth.network/privacy/status", { cache: "no-store" });
+    const res = await fetch(`${ZOO_CONFIG.lcdBaseUrl}/earth/personhood/v1/registration_count`, {
+      cache: "no-store",
+    });
     if (!res.ok) return 0;
-    const json = (await res.json()) as { identity_leaves?: number };
-    return typeof json.identity_leaves === "number" ? json.identity_leaves : 0;
+    const json = (await res.json()) as { count?: string | number };
+    const n = Number(json.count ?? 0);
+    return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
   } catch {
     return 0;
   }

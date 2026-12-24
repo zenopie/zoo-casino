@@ -77,3 +77,6 @@ pub const USED_APP_NULLIFIERS: Map<(u64, &[u8]), bool> = Map::new("used_app_null
 /// (`app_scope = "zoo:round:<round_id>"`) in `round_id`, enabling 1-proof batch purchases (1..=50).
 pub const ROUND_PSEUDONYM_COUNT: Map<(u64, &[u8]), u32> = Map::new("round_pseudonym_count");
 pub const STATS: Item<LedgerStats> = Item::new("stats");
+/// Unix timestamp (seconds) of the last successful Caretaker ERTH -> ANML swap,
+/// enforcing a cooldown between chunked sweeps to prevent same-block sandwiching.
+pub const LAST_CARETAKER_SWAP_AT: Item<u64> = Item::new("last_caretaker_swap_at");

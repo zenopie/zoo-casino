@@ -12,8 +12,8 @@ use crate::drand::{derive_uniform_u64, target_drand_round, verify_quicknet_signa
 use crate::earth::{
     msg_claim_caretaker, msg_deposit_to_vault, msg_mint_shielded_note, msg_swap_vault,
     query_caretaker_option, query_caretaker_options, query_handle, query_registration_count,
-    query_vault_deposit, verify_app_membership, EarthCustomMsg, EarthCustomQuery,
-    SwapVaultReplyData,
+    query_vault_balance, query_vault_deposit, verify_app_membership, EarthCustomMsg,
+    EarthCustomQuery, SwapVaultReplyData,
 };
 use crate::error::ContractError;
 use crate::msg::{
@@ -23,8 +23,8 @@ use crate::msg::{
 };
 use crate::poseidon2::fr_from_be_bytes_canonical;
 use crate::state::{
-    Config, LedgerStats, RoundState, Ticket, CONFIG, CURRENT_ROUND_ID, HUMAN_TICKETS, ROUNDS,
-    ROUND_PSEUDONYM_COUNT, STATS, TICKETS, USED_PCS,
+    Config, LedgerStats, RoundState, Ticket, CONFIG, CURRENT_ROUND_ID, HUMAN_TICKETS,
+    LAST_CARETAKER_SWAP_AT, ROUNDS, ROUND_PSEUDONYM_COUNT, STATS, TICKETS, USED_PCS,
 };
 
 const DEFAULT_BASE_PRICE_UANML: u128 = 1_000_000; // 1.000000 ANML
@@ -41,9 +41,15 @@ const MAX_LUCKY_MINI_WINNERS: usize = 5;
 pub(crate) const REPLY_BURN_SWAP: u64 = 1;
 const REPLY_CARETAKER_SWAP: u64 = 2;
 const REPLY_CARETAKER_CLAIM: u64 = 3;
-/// Minimum Caretaker ERTH balance (0.1 ERTH) required before swapping to ANML so
-/// 1-uerth dust griefing can never trigger a zero-output DEX swap revert.
-const MIN_CARETAKER_SWAP_UERTH: u128 = 100_000;
+/// Minimum Caretaker ERTH balance (1 ERTH) required before swapping to ANML so
+/// dust griefing can never trigger a zero-output DEX swap revert.
+const MIN_CARETAKER_SWAP_UERTH: u128 = 1_000_000;
+/// Maximum Caretaker ERTH swapped in a single sweep (500 ERTH) so large accrued
+/// balances are chunked over time and cannot be drained via a single-block MEV sandwich.
+const MAX_CARETAKER_SWAP_UERTH: u128 = 500_000_000;
+/// Minimum interval (60 seconds) between successful Caretaker swaps so a searcher
+/// cannot chain multiple chunked sweeps within the same block or back-to-back blocks.
+const CARETAKER_SWAP_COOLDOWN_SECONDS: u64 = 60;
 
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn instantiate(
@@ -190,6 +196,9 @@ pub fn execute(
     info: MessageInfo,
     msg: ExecuteMsg,
 ) -> Result<Response<EarthCustomMsg>, ContractError> {
+    if !info.funds.is_empty() {
+        return Err(ContractError::UnexpectedPublicFunds {});
+    }
     match msg {
         ExecuteMsg::EnterRound { .. } | ExecuteMsg::PrivateEnterRound { .. } => {
             Err(ContractError::LegacyEntryDisabled {})
@@ -258,22 +267,50 @@ pub fn reply(
                 .add_attribute("reason", err));
         }
         let config = CONFIG.load(deps.storage)?;
-        let erth_bal = deps
+        let now = env.block.time.seconds();
+        let last_swap_at = LAST_CARETAKER_SWAP_AT.may_load(deps.storage)?.unwrap_or(0);
+        if last_swap_at > 0 && now < last_swap_at.saturating_add(CARETAKER_SWAP_COOLDOWN_SECONDS) {
+            return Ok(Response::new()
+                .add_attribute("action", "caretaker_swap_cooldown")
+                .add_attribute("last_swap_at", last_swap_at.to_string())
+                .add_attribute(
+                    "next_swap_at",
+                    last_swap_at
+                        .saturating_add(CARETAKER_SWAP_COOLDOWN_SECONDS)
+                        .to_string(),
+                ));
+        }
+        let bank_erth = deps
             .querier
             .query_balance(&env.contract.address, &config.erth_denom)?
-            .amount;
-        if erth_bal.u128() < MIN_CARETAKER_SWAP_UERTH {
+            .amount
+            .u128();
+        let vault_erth = query_vault_balance(deps.as_ref(), &config.erth_denom)
+            .map(|c| c.amount.u128())
+            .unwrap_or(0);
+        let total_erth = bank_erth.saturating_add(vault_erth);
+        if total_erth < MIN_CARETAKER_SWAP_UERTH {
             return Ok(Response::new()
                 .add_attribute("action", "caretaker_claim_below_threshold")
-                .add_attribute("erth_balance_uerth", erth_bal.to_string())
+                .add_attribute("erth_balance_uerth", total_erth.to_string())
                 .add_attribute("min_swap_uerth", MIN_CARETAKER_SWAP_UERTH.to_string()));
         }
-        return Ok(Response::new()
-            .add_message(msg_deposit_to_vault(config.erth_denom.clone(), erth_bal.u128()))
+        let swap_amount = total_erth.min(MAX_CARETAKER_SWAP_UERTH);
+        // Reuse any ERTH already sitting in wasm_vault first (e.g. from a prior failed swap),
+        // and only deposit the additional amount needed from the contract's bank balance.
+        let deposit_amount = swap_amount.saturating_sub(vault_erth).min(bank_erth);
+        let mut resp = Response::new();
+        if deposit_amount > 0 {
+            resp = resp.add_message(msg_deposit_to_vault(
+                config.erth_denom.clone(),
+                deposit_amount,
+            ));
+        }
+        return Ok(resp
             .add_submessage(SubMsg::reply_always(
                 msg_swap_vault(
                     config.erth_denom,
-                    erth_bal.u128(),
+                    swap_amount,
                     config.anml_denom,
                     1,
                     false,
@@ -281,7 +318,8 @@ pub fn reply(
                 REPLY_CARETAKER_SWAP,
             ))
             .add_attribute("action", "caretaker_claim_swapping")
-            .add_attribute("swapped_caretaker_uerth", erth_bal.to_string()));
+            .add_attribute("deposited_caretaker_uerth", deposit_amount.to_string())
+            .add_attribute("swapped_caretaker_uerth", swap_amount.to_string()));
     }
 
     if msg.id == REPLY_CARETAKER_SWAP {
@@ -334,6 +372,7 @@ pub fn reply(
             stats.total_caretaker_received_uanml += out_amt;
             ROUNDS.save(deps.storage, round_id, &round)?;
             STATS.save(deps.storage, &stats)?;
+            LAST_CARETAKER_SWAP_AT.save(deps.storage, &env.block.time.seconds())?;
             Ok(Response::new()
                 .add_attribute("action", "caretaker_anml_credited")
                 .add_attribute("credited_uanml", out_amt.to_string()))
@@ -410,12 +449,12 @@ fn execute_private_enter_round_batch(
         });
     }
 
-    // Matches chain `personhoodtypes.NoBound = (1 << 63) - 1` (`0x7fffffffffffffff`).
-    const NO_BOUND: u64 = i64::MAX as u64;
+    // Omit max_activation (None -> chain NoBound), and only bind max_predecessor
+    // when round.started_at >= 86_400 (matching earth-network-chain `*int64`).
     let max_predecessor = if round.started_at >= 86_400 {
-        round.started_at - 86_400
+        i64::try_from(round.started_at - 86_400).ok()
     } else {
-        NO_BOUND
+        None
     };
 
     // ONE single UltraHonk proof for the entire batch (1..=50 tickets) under
@@ -435,7 +474,7 @@ fn execute_private_enter_round_batch(
         root,
         nullifier.clone(),
         proof,
-        NO_BOUND,
+        None,
         max_predecessor,
     )
     .map_err(|e| ContractError::InvalidMembershipProof {
@@ -1264,8 +1303,8 @@ mod tests {
     use super::*;
     use crate::earth::{
         AllocationOption, HandleEntry, QueryHandleRequest, QueryHandleResponse,
-        QueryOptionResponse, QueryRegistrationCountResponse, VaultDepositResponse,
-        VerifyAppMembershipResponse,
+        QueryOptionResponse, QueryRegistrationCountResponse, VaultBalanceResponse,
+        VaultDepositResponse, VerifyAppMembershipResponse,
     };
     use cosmwasm_std::testing::{
         message_info, mock_dependencies, mock_env, MockApi, MockQuerier, MockStorage,
@@ -1293,6 +1332,7 @@ mod tests {
         base: MockQuerier,
         handles: HashMap<String, HandleEntry>,
         vault_deposit: Vec<Coin>,
+        vault_balances: HashMap<String, Uint128>,
         reg_count: u64,
         caretaker_acc: u128,
     }
@@ -1324,6 +1364,19 @@ mod tests {
                     EarthCustomQuery::VaultDeposit {} => {
                         let resp = VaultDepositResponse {
                             coins: self.vault_deposit.clone(),
+                        };
+                        SystemResult::Ok(cosmwasm_std::ContractResult::Ok(
+                            to_json_binary(&resp).unwrap(),
+                        ))
+                    }
+                    EarthCustomQuery::VaultBalance { denom, .. } => {
+                        let amount = self
+                            .vault_balances
+                            .get(&denom)
+                            .copied()
+                            .unwrap_or_else(Uint128::zero);
+                        let resp = VaultBalanceResponse {
+                            amount: Coin { denom, amount },
                         };
                         SystemResult::Ok(cosmwasm_std::ContractResult::Ok(
                             to_json_binary(&resp).unwrap(),
@@ -1398,6 +1451,7 @@ mod tests {
                 base: base.querier,
                 handles,
                 vault_deposit: vec![],
+                vault_balances: HashMap::new(),
                 reg_count,
                 caretaker_acc,
             },
@@ -2020,5 +2074,172 @@ mod tests {
             from_json(query(deps.as_ref(), env, QueryMsg::CurrentRound {}).unwrap()).unwrap();
         assert_eq!(r.total_tickets, 10);
         assert_eq!(r.unique_humans, 1);
+    }
+
+    #[test]
+    fn caretaker_retries_vault_balance_chunks_large_swaps_and_enforces_cooldown() {
+        let mut deps = mock_earth_deps(HashMap::new(), 10, 0);
+        let mut env = mock_env();
+        let admin = deps.api.addr_make("admin");
+
+        instantiate(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&admin, &[]),
+            InstantiateMsg {
+                admin: None,
+                erth_denom: None,
+                anml_denom: None,
+                anml_pool_id: Some(1),
+                base_price_uanml: Some(Uint128::new(1_000_000)),
+                round_duration_seconds: Some(604_800),
+                burn_bps: Some(1_000),
+                extra_ticket_burn_bps: Some(1_000),
+                grand_jackpot_bps: Some(7_000),
+                min_jackpot_odds: Some(1_000),
+                max_tickets_per_human: Some(50),
+                caretaker_option_id: Some(2),
+                caretaker_jackpot_bps: Some(8_000),
+                allow_insecure_dev_beacon: Some(true),
+            },
+        )
+        .unwrap();
+
+        #[allow(deprecated)]
+        let ok_claim_reply = Reply {
+            id: REPLY_CARETAKER_CLAIM,
+            payload: Binary::default(),
+            gas_used: 0,
+            result: SubMsgResult::Ok(cosmwasm_std::SubMsgResponse {
+                events: vec![],
+                data: None,
+                msg_responses: vec![],
+            }),
+        };
+
+        // Case 1 (H-2): ERTH previously deposited into wasm_vault (0 bank ERTH, 25 ERTH in vault) ->
+        // retries swap directly without emitting DepositToVault!
+        deps.querier
+            .vault_balances
+            .insert("uerth".to_string(), Uint128::new(25_000_000));
+        let retry_res = reply(deps.as_mut(), env.clone(), ok_claim_reply.clone()).unwrap();
+        assert_eq!(retry_res.messages.len(), 1);
+        assert_eq!(
+            retry_res.messages[0].msg,
+            CosmosMsg::Custom(EarthCustomMsg::SwapVault {
+                denom_in: "uerth".to_string(),
+                amount_in: "25000000".to_string(),
+                denom_out: "uanml".to_string(),
+                min_amount_out: "1".to_string(),
+                burn_output: false,
+            })
+        );
+
+        // Deliver successful swap reply -> records LAST_CARETAKER_SWAP_AT = env.block.time
+        reply(
+            deps.as_mut(),
+            env.clone(),
+            make_swap_reply(REPLY_CARETAKER_SWAP, "uanml", 200_000, false),
+        )
+        .unwrap();
+
+        // Case 2 (H-2): Immediate second sweep in same block or within 60s cooldown is skipped!
+        deps.querier
+            .base
+            .bank
+            .update_balance(env.contract.address.as_str(), vec![coin(800_000_000, "uerth")]);
+        deps.querier.vault_balances.clear();
+        let cooldown_res = reply(deps.as_mut(), env.clone(), ok_claim_reply.clone()).unwrap();
+        assert!(cooldown_res.messages.is_empty(), "must skip swap during 60s cooldown");
+
+        // Case 3 (H-2): After 60s cooldown, 800 ERTH is capped to MAX_CARETAKER_SWAP_UERTH (500 ERTH)!
+        env.block.time = env.block.time.plus_seconds(CARETAKER_SWAP_COOLDOWN_SECONDS);
+        let capped_res = reply(deps.as_mut(), env, ok_claim_reply).unwrap();
+        assert_eq!(capped_res.messages.len(), 2);
+        assert_eq!(
+            capped_res.messages[0].msg,
+            CosmosMsg::Custom(EarthCustomMsg::DepositToVault {
+                denom: "uerth".to_string(),
+                amount: MAX_CARETAKER_SWAP_UERTH.to_string(),
+            })
+        );
+        assert_eq!(
+            capped_res.messages[1].msg,
+            CosmosMsg::Custom(EarthCustomMsg::SwapVault {
+                denom_in: "uerth".to_string(),
+                amount_in: MAX_CARETAKER_SWAP_UERTH.to_string(),
+                denom_out: "uanml".to_string(),
+                min_amount_out: "1".to_string(),
+                burn_output: false,
+            })
+        );
+    }
+
+    #[test]
+    fn verify_membership_omits_unbounded_max_activation_and_execute_rejects_public_funds() {
+        // H-3: VerifyMembership JSON omits max_activation when None (matching chain *int64)
+        let q = EarthCustomQuery::VerifyMembership {
+            app_scope: Binary::from(b"zoo:round:1".to_vec()),
+            signal: Binary::from(b"sig".to_vec()),
+            root: Binary::from(vec![1u8; 32]),
+            nullifier: Binary::from(vec![2u8; 32]),
+            proof: Binary::from(vec![3u8; 4]),
+            max_activation: None,
+            max_predecessor: Some(1_798_000_000),
+        };
+        let serialized = String::from_utf8(to_json_binary(&q).unwrap().to_vec()).unwrap();
+        assert!(!serialized.contains("max_activation"));
+        assert!(serialized.contains("\"max_predecessor\":1798000000"));
+
+        // Explicit Some(0) MUST serialize as 0 (not omitted)
+        let q_zero = EarthCustomQuery::VerifyMembership {
+            app_scope: Binary::from(b"zoo:round:1".to_vec()),
+            signal: Binary::from(b"sig".to_vec()),
+            root: Binary::from(vec![1u8; 32]),
+            nullifier: Binary::from(vec![2u8; 32]),
+            proof: Binary::from(vec![3u8; 4]),
+            max_activation: None,
+            max_predecessor: Some(0),
+        };
+        let serialized_zero = String::from_utf8(to_json_binary(&q_zero).unwrap().to_vec()).unwrap();
+        assert!(serialized_zero.contains("\"max_predecessor\":0"));
+
+        // M-1: execute() must reject any attached public bank funds immediately
+        let mut deps = mock_earth_deps(HashMap::new(), 10, 0);
+        let env = mock_env();
+        let admin = deps.api.addr_make("admin");
+        let sender = deps.api.addr_make("sender");
+
+        instantiate(
+            deps.as_mut(),
+            env.clone(),
+            message_info(&admin, &[]),
+            InstantiateMsg {
+                admin: None,
+                erth_denom: None,
+                anml_denom: None,
+                anml_pool_id: Some(1),
+                base_price_uanml: Some(Uint128::new(1_000_000)),
+                round_duration_seconds: Some(604_800),
+                burn_bps: Some(1_000),
+                extra_ticket_burn_bps: Some(1_000),
+                grand_jackpot_bps: Some(7_000),
+                min_jackpot_odds: Some(1_000),
+                max_tickets_per_human: Some(50),
+                caretaker_option_id: Some(2),
+                caretaker_jackpot_bps: Some(8_000),
+                allow_insecure_dev_beacon: Some(true),
+            },
+        )
+        .unwrap();
+
+        let err = execute(
+            deps.as_mut(),
+            env,
+            message_info(&sender, &[coin(1_000, "uerth")]),
+            ExecuteMsg::SweepCaretaker {},
+        )
+        .unwrap_err();
+        assert_eq!(err, ContractError::UnexpectedPublicFunds {});
     }
 }

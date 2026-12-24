@@ -46,8 +46,8 @@ interface EarthViewingKeyPayload {
 export interface EarthMembershipProofRequest {
   appScopeB64: string;
   signalB64: string;
-  maxActivation: number;
-  maxPredecessor: number;
+  maxActivation?: number;
+  maxPredecessor?: number;
 }
 
 export interface EarthProvider {
@@ -132,7 +132,7 @@ export async function connectEarthWallet(): Promise<ConnectedWallet> {
   if (!provider) {
     throw new Error("Open zoo.casino inside Earth Wallet or install the Earth Wallet browser extension.");
   }
-  const acc = await provider.connect({ scope: "fvk" });
+  const acc = await provider.connect({ scope: "ivk" });
   let vk: EarthViewingKeyPayload | null = null;
   if (!acc.fvk && !acc.fullViewingKey && !acc.ivk && !acc.incomingViewingKey && provider.getViewingKeys) {
     try {
@@ -227,7 +227,7 @@ export async function executePrivateEnterRound(params: {
     recipient.ekPub,
     `Zoo Casino R${params.roundId}`,
   );
-  const maxPredecessor = params.roundStartedAt >= 86_400 ? params.roundStartedAt - 86_400 : 0;
+  const maxPredecessor = params.roundStartedAt >= 86_400 ? params.roundStartedAt - 86_400 : undefined;
   const qty = params.tiers.length;
   const firstTier = params.tiers[0];
   const startTicketIndex = firstTier.ticketIndex;
@@ -242,14 +242,12 @@ export async function executePrivateEnterRound(params: {
     payout.ciphertextBytes,
   );
 
-  const membershipProofs: EarthMembershipProofRequest[] = [
-    {
-      appScopeB64: bytesToBase64(appScope),
-      signalB64: bytesToBase64(signal),
-      maxActivation: 0,
-      maxPredecessor,
-    },
-  ];
+  const proofReq: EarthMembershipProofRequest = {
+    appScopeB64: bytesToBase64(appScope),
+    signalB64: bytesToBase64(signal),
+    ...(maxPredecessor !== undefined ? { maxPredecessor } : {}),
+  };
+  const membershipProofs: EarthMembershipProofRequest[] = [proofReq];
 
   const msg = {
     private_enter_round_batch: {
@@ -337,7 +335,7 @@ export async function executeSettleRound(
     },
     denom: "uanml",
     amount: "0",
-    wasmGasLimit: 3_000_000,
+    wasmGasLimit: 5_000_000,
   });
   return { txHash: res.txHash };
 }

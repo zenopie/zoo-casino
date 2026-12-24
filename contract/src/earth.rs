@@ -20,10 +20,10 @@ pub enum EarthCustomQuery {
         root: Binary,
         nullifier: Binary,
         proof: Binary,
-        #[serde(default)]
-        max_activation: u64,
-        #[serde(default)]
-        max_predecessor: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_activation: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_predecessor: Option<i64>,
     },
     VaultDeposit {},
     VaultBalance {
@@ -107,8 +107,8 @@ pub fn verify_app_membership(
     root: Binary,
     nullifier: Binary,
     proof: Binary,
-    max_activation: u64,
-    max_predecessor: u64,
+    max_activation: Option<i64>,
+    max_predecessor: Option<i64>,
 ) -> StdResult<VerifyAppMembershipResponse> {
     let req: QueryRequest<EarthCustomQuery> =
         QueryRequest::Custom(EarthCustomQuery::VerifyMembership {
