@@ -149,6 +149,19 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!toast) return;
+    if (toast.kind === "info") {
+      const id = window.setTimeout(() => setToast(null), 4500);
+      return () => window.clearTimeout(id);
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setToast(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toast]);
+
+  useEffect(() => {
     let active = true;
     const initProvider = async () => {
       const p = getEarthProvider();
@@ -409,20 +422,6 @@ export const App: React.FC = () => {
       </header>
 
       <main className="main-content">
-        {toast ? (
-          <div className={`toast-banner toast-banner--${toast.kind}`} role="status">
-            <span>{toast.text}</span>
-            <button
-              type="button"
-              className="toast-close"
-              onClick={() => setToast(null)}
-              aria-label="Dismiss"
-            >
-              ✕
-            </button>
-          </div>
-        ) : null}
-
         {tab === "lottery" ? (
           <SalonView
             round={round}
@@ -565,6 +564,55 @@ export const App: React.FC = () => {
             setTab("vault");
           }}
         />
+      ) : null}
+
+      {toast?.kind === "info" ? (
+        <div className="toast-floating" role="status" aria-live="polite">
+          <span className="toast-floating-dot" aria-hidden="true" />
+          <span className="toast-floating-text">{toast.text}</span>
+          <button
+            type="button"
+            className="toast-close"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss"
+          >
+            ✕
+          </button>
+        </div>
+      ) : null}
+
+      {toast?.kind === "error" ? (
+        <div
+          className="error-popup-backdrop"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="error-popup-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setToast(null);
+          }}
+        >
+          <div className="error-popup-card">
+            <div className="error-popup-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+            </div>
+            <h3 id="error-popup-title" className="error-popup-title">
+              Action Unavailable
+            </h3>
+            <p className="error-popup-message">{toast.text}</p>
+            <button
+              type="button"
+              className="error-popup-btn"
+              onClick={() => setToast(null)}
+              autoFocus
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
       ) : null}
     </div>
   );
