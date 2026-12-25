@@ -55,6 +55,33 @@ function saveHighestTier(tier: number): void {
   }
 }
 
+function isUserCancelMessage(msg: string): boolean {
+  const m = msg.trim().toLowerCase();
+  return (
+    m.includes("declined") ||
+    m.includes("cancelled") ||
+    m.includes("canceled") ||
+    m.includes("user rejected") ||
+    m.includes("rejected by user") ||
+    m.includes("user denied")
+  );
+}
+
+function isPreTxWalletError(msg: string): boolean {
+  const m = msg.trim().toLowerCase();
+  return (
+    m.includes("not installed") ||
+    m.includes("not connected") ||
+    m.includes("not granted") ||
+    m.includes("unlock") ||
+    m.includes("locked") ||
+    m.includes("decode") ||
+    m.includes("already pending") ||
+    m.includes("already in progress") ||
+    m.includes("register your passport")
+  );
+}
+
 export const App: React.FC = () => {
   const [tab, setTab] = useState<Tab>("lottery");
   const [hasProvider, setHasProvider] = useState<boolean>(() => Boolean(getEarthProvider()));
@@ -217,10 +244,9 @@ export const App: React.FC = () => {
       setToast({ kind: "info", text: "Connected." });
       await refreshChain(connected);
     } catch (err) {
-      setToast({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Connection declined.",
-      });
+      const msg = err instanceof Error ? err.message : "";
+      if (!msg || isUserCancelMessage(msg)) return;
+      setToast({ kind: "error", text: msg });
     }
   };
 
@@ -285,10 +311,11 @@ export const App: React.FC = () => {
 
       await refreshChain(updatedWallet);
     } catch (err) {
-      setToast({
-        kind: "error",
-        text: err instanceof Error ? err.message : "Transaction cancelled.",
-      });
+      const msg = err instanceof Error ? err.message : "";
+      if (!msg || isUserCancelMessage(msg)) return;
+      // Inside Earth Wallet's in-wallet browser, TxResultSheet already displayed on-chain/proving failures.
+      if (isInWalletBrowser && !isPreTxWalletError(msg)) return;
+      setToast({ kind: "error", text: msg });
     } finally {
       setIsSubmitting(false);
     }
@@ -303,7 +330,10 @@ export const App: React.FC = () => {
       setInfoSheet(null);
       await refreshChain();
     } catch (err) {
-      setToast({ kind: "error", text: err instanceof Error ? err.message : "Cancelled." });
+      const msg = err instanceof Error ? err.message : "";
+      if (!msg || isUserCancelMessage(msg)) return;
+      if (isInWalletBrowser && !isPreTxWalletError(msg)) return;
+      setToast({ kind: "error", text: msg });
     } finally {
       setIsSweeping(false);
     }
@@ -329,10 +359,9 @@ export const App: React.FC = () => {
         await refreshChain();
         return;
       } catch (err) {
-        setToast({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Vote cancelled.",
-        });
+        const msg = err instanceof Error ? err.message : "";
+        if (!msg || isUserCancelMessage(msg)) return;
+        setToast({ kind: "error", text: msg });
         return;
       }
     }
@@ -346,15 +375,24 @@ export const App: React.FC = () => {
     setIsSettling(true);
     setToast(null);
     try {
-      const sig = await fetchDrandQuicknetSignature(round.target_drand_round);
+      let sig: string;
+      try {
+        sig = await fetchDrandQuicknetSignature(round.target_drand_round);
+      } catch (err) {
+        setToast({
+          kind: "error",
+          text: err instanceof Error ? err.message : "drand beacon not ready yet.",
+        });
+        return;
+      }
       const res = await executeSettleRound(round.round_id, round.target_drand_round, sig);
       setToast({ kind: "info", text: `Round settled (${res.txHash.slice(0, 10)}…).` });
       await refreshChain();
     } catch (err) {
-      setToast({
-        kind: "error",
-        text: err instanceof Error ? err.message : "drand beacon not ready yet.",
-      });
+      const msg = err instanceof Error ? err.message : "";
+      if (!msg || isUserCancelMessage(msg)) return;
+      if (isInWalletBrowser && !isPreTxWalletError(msg)) return;
+      setToast({ kind: "error", text: msg });
     } finally {
       setIsSettling(false);
     }
