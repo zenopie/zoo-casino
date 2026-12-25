@@ -1,4 +1,4 @@
-// Read-only Earth Network (earth-3) LCD client & formatters for zoo.casino.
+// Read-only Earth Network (earth-4) LCD client & formatters for zoo.casino.
 
 import { base64ToBytes, matchesPayoutNote } from "../crypto/earthCrypto";
 
